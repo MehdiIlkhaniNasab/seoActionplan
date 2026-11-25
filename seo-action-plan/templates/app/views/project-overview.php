@@ -116,6 +116,8 @@ foreach ( $tasks as $t ) {
 
 <?php sap_view( 'cycle-panel', array( 'project' => $project ) ); ?>
 
+<?php sap_view( 'section-map', array( 'project' => $project ) ); ?>
+
 
 <?php
 // «Start here»: only the three most important open tasks, so a beginner is not lost in the analysis.

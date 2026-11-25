@@ -139,6 +139,8 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 					<?php sap_form_fields( 'sap_task_save', array( 'task_id' => $t['id'], '_return' => $ret ) ); ?>
 					<label>عنوان<input type="text" name="title" value="<?php echo esc_attr( $t['title'] ); ?>"></label>
 					<div class="sap-grid-3">
+						<?php $secs_b = sap_sections( sap_project( $t['project_id'] ) ); ?>
+						<?php if ( $secs_b ) : ?><label>بخش پروژه<select name="section"><option value="">— بدون بخش —</option><?php foreach ( $secs_b as $sk => $sv ) : ?><option value="<?php echo esc_attr( $sk ); ?>" <?php selected( $sk, $t['section'] ); ?>><?php echo esc_html( $sv['name'] ); ?></option><?php endforeach; ?></select></label><?php endif; ?>
 						<label>وضعیت<select name="status" data-sap-tedit-status><?php foreach ( array_diff_key( sap_task_statuses(), array( 'proposed' => 1, 'review' => 1 ) ) as $k => $label ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $k, $t['status'] ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?><?php if ( 'review' === $t['status'] ) : ?><option value="review" selected><?php echo esc_html( sap_task_statuses()['review'] ); ?></option><?php endif; ?></select></label>
 						<label>مسئول<select name="assignee"><option value="0">—</option><?php foreach ( sap_team_users() as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( (int) $u->ID, $t['assignee'] ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
 						<label>ددلاین<input type="date" name="due_date" value="<?php echo esc_attr( (string) $t['due_date'] ); ?>"></label>

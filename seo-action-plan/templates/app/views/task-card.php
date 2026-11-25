@@ -41,6 +41,14 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 			<?php if ( count( $t['checklist'] ) > 4 ) : ?><small class="sap-task-checks-more">+ <?php echo esc_html( sap_num( count( $t['checklist'] ) - 4 ) ); ?> مورد دیگر</small><?php endif; ?>
 		<?php endif; ?>
 		<span class="sap-task-meta">
+			<?php
+			$secs_c = isset( $secs ) ? (array) $secs : sap_sections( sap_project( $t['project_id'] ) );
+			if ( isset( $secs_c[ $t['section'] ] ) ) :
+				?>
+				<span class="sap-chip is-sec" style="--c:<?php echo esc_attr( $secs_c[ $t['section'] ]['color'] ); ?>"><?php echo esc_html( $secs_c[ $t['section'] ]['name'] ); ?></span>
+			<?php endif; ?>
+			<?php $carried = sap_task_carried_from( $t ); ?>
+			<?php if ( '' !== $carried ) : ?><span class="sap-chip is-warn" title="کار ناتمام ماه قبل؛ ددلاین تازه بگذارید">↪ از <?php echo esc_html( $carried ); ?></span><?php endif; ?>
 			<?php echo sap_context_chip( $t['context'] ); // phpcs:ignore ?>
 			<?php if ( $t['due_date'] ) : ?>
 				<span class="sap-due <?php echo esc_attr( $due_cls ); ?>"><?php echo sap_icon( 'clock', 12 ); // phpcs:ignore ?><?php echo esc_html( $overdue ? sap_num( sap_days_late( $t['due_date'] ) ) . ' روز تأخیر' : ( $t['due_date'] === $today ? 'امروز' : sap_jdate( $t['due_date'], 'day' ) ) ); ?></span>

@@ -17,10 +17,25 @@ $who    = isset( $_GET['who'] ) && '' !== $_GET['who'] ? sanitize_key( $_GET['wh
 $due    = isset( $_GET['due'] ) ? sanitize_key( $_GET['due'] ) : '';
 $due_on = isset( $_GET['on'] ) ? (string) sap_parse_date( sanitize_text_field( wp_unslash( $_GET['on'] ) ) ) : '';
 // phpcs:enable
-// Execution projects are not monthly plans: all their tasks show unless a month is picked.
+// Every project opens on the current month (open tasks of past months are carried into
+// it); «همه ماه‌ها» shows every month's tasks when picked.
 $ops      = ! sap_project_is_seo( $project );
-$all_p    = $ops && ( ! isset( $_GET['period'] ) || 'all' === $_GET['period'] ) && ! $open; // phpcs:ignore WordPress.Security.NonceVerification
+$all_p    = isset( $_GET['period'] ) && 'all' === $_GET['period'] && ! $open; // phpcs:ignore WordPress.Security.NonceVerification
+sap_plan_roll_forward( $project );
+$secs     = sap_sections( $project );
+$sec      = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+$sec      = 'none' === $sec || isset( $secs[ $sec ] ) ? $sec : '';
 $tasks   = sap_tasks( array( 'project_id' => $pid, 'period' => $all_p ? '' : $period, 'context' => $ctx ) );
+$sec_n   = array( '' => count( $tasks ), 'none' => 0 );
+foreach ( $tasks as $t ) {
+	$sk           = isset( $secs[ $t['section'] ] ) ? $t['section'] : 'none';
+	$sec_n[ $sk ] = ( $sec_n[ $sk ] ?? 0 ) + 1;
+}
+if ( '' !== $sec ) {
+	$tasks = array_values( array_filter( $tasks, function ( $t ) use ( $sec, $secs ) {
+		return 'none' === $sec ? ! isset( $secs[ $t['section'] ] ) : $t['section'] === $sec;
+	} ) );
+}
 // Filters: person and deadline.
 $today_d = current_time( 'Y-m-d' );
 $tmrw_d  = gmdate( 'Y-m-d', strtotime( $today_d . ' +1 day' ) );
@@ -74,16 +89,16 @@ foreach ( $tasks as $t ) {
 }
 $cap  = (float) $project['capacity_hours'];
 $live = array_sum( array_map( 'count', $cols ) );
-$here = sap_project_url( $pid, 'plan', array_filter( array( 'period' => $all_p ? 'all' : $period, 'context' => $ctx, 'who' => $who, 'due' => $due, 'on' => $due_on ), 'strlen' ) );
+$here = sap_project_url( $pid, 'plan', array_filter( array( 'period' => $all_p ? 'all' : $period, 'section' => $sec, 'context' => $ctx, 'who' => $who, 'due' => $due, 'on' => $due_on ), 'strlen' ) );
 // Cards carry only their summary; the body loads when a card is opened (fast with many tasks).
-$args = array( 'fnames' => $fnames, 'here' => $here, 'focuses' => $focuses, 'open_id' => $open ? $open['id'] : 0, 'lazy' => true );
+$args = array( 'fnames' => $fnames, 'here' => $here, 'focuses' => $focuses, 'open_id' => $open ? $open['id'] : 0, 'lazy' => true, 'secs' => $secs );
 ?>
 <div class="sap-toolbar">
 	<?php $fbase = sap_project_url( $pid, 'plan' ); ?>
 	<form method="get" class="sap-filters" action="<?php echo esc_url( strtok( $fbase, '?' ) ); ?>">
 		<?php sap_filter_form( $fbase ); ?>
 		<select name="period" onchange="this.form.submit()">
-			<?php if ( $ops ) : ?><option value="all" <?php selected( $all_p ); ?>>همه کارهای پروژه</option><?php endif; ?>
+			<option value="all" <?php selected( $all_p ); ?>>همه ماه‌ها</option>
 			<?php foreach ( sap_period_options( 12, 3 ) as $k => $label ) : ?>
 				<option value="<?php echo esc_attr( $k ); ?>" <?php selected( ! $all_p && $k === $period ); ?>><?php echo esc_html( $label ); ?><?php echo sap_period_current() === $k ? ' (ماه جاری)' : ''; ?></option>
 			<?php endforeach; ?>
@@ -102,6 +117,7 @@ $args = array( 'fnames' => $fnames, 'here' => $here, 'focuses' => $focuses, 'ope
 			<option value="none" <?php selected( $who, 'none' ); ?>>بدون مسئول</option>
 		</select>
 		<input type="hidden" name="due" value="<?php echo esc_attr( $due ); ?>">
+		<input type="hidden" name="section" value="<?php echo esc_attr( $sec ); ?>">
 	</form>
 	<div class="sap-actions">
 		<?php if ( ! $ops ) : ?>
@@ -131,6 +147,37 @@ $due_url  = function ( $v, $extra = array() ) use ( $pid, $period_q, $ctx, $who 
 };
 $due_opts = array( '' => 'همه', 'today' => 'امروز', 'tomorrow' => 'فردا', 'overdue' => 'عقب‌افتاده', 'week' => '۷ روز آینده', 'nodate' => 'بدون ددلاین' );
 ?>
+<?php
+$sec_url = function ( $k ) use ( $pid, $period_q, $ctx, $who, $due ) {
+	return sap_project_url( $pid, 'plan', array_filter( array( 'period' => $period_q, 'section' => $k, 'context' => $ctx, 'who' => $who, 'due' => $due ), 'strlen' ) );
+};
+?>
+<nav class="sap-sections" data-sap-sections="<?php echo esc_attr( $pid ); ?>" aria-label="بخش‌های پروژه">
+	<a class="<?php echo '' === $sec ? 'is-active' : ''; ?>" href="<?php echo esc_url( $sec_url( '' ) ); ?>">همه بخش‌ها <em><?php echo esc_html( sap_num( $sec_n[''] ) ); ?></em></a>
+	<?php foreach ( $secs as $k => $s ) : ?>
+		<a class="<?php echo $k === $sec ? 'is-active' : ''; ?>" href="<?php echo esc_url( $sec_url( $k ) ); ?>" style="--c:<?php echo esc_attr( $s['color'] ); ?>" data-key="<?php echo esc_attr( $k ); ?>"><i></i><?php echo esc_html( $s['name'] ); ?> <em><?php echo esc_html( sap_num( $sec_n[ $k ] ?? 0 ) ); ?></em></a>
+	<?php endforeach; ?>
+	<?php if ( $secs && ! empty( $sec_n['none'] ) ) : ?>
+		<a class="<?php echo 'none' === $sec ? 'is-active' : ''; ?>" href="<?php echo esc_url( $sec_url( 'none' ) ); ?>">بدون بخش <em><?php echo esc_html( sap_num( $sec_n['none'] ) ); ?></em></a>
+	<?php endif; ?>
+	<?php if ( sap_can() || sap_is_pm() ) : ?>
+		<details class="sap-sections-add">
+			<summary title="بخش‌های پروژه (مثلاً طراحی سایت، ترب، باسلام)"><?php echo sap_icon( 'plus', 14 ); // phpcs:ignore ?><?php echo $secs ? 'بخش' : 'تعریف بخش‌های پروژه'; ?></summary>
+			<form data-sap-section-add>
+				<input type="text" name="name" required maxlength="40" placeholder="مثلاً: ترب، باسلام، طراحی سایت">
+				<button type="submit" class="sap-btn is-small is-primary">افزودن</button>
+			</form>
+			<?php if ( $secs ) : ?>
+				<ul class="sap-sections-edit">
+					<?php foreach ( $secs as $k => $s ) : ?>
+						<li data-key="<?php echo esc_attr( $k ); ?>"><i style="background:<?php echo esc_attr( $s['color'] ); ?>"></i><input type="text" value="<?php echo esc_attr( $s['name'] ); ?>" data-sap-section-name maxlength="40" aria-label="نام بخش"><button type="button" class="sap-icon-btn" data-sap-section-del title="حذف بخش (کارهایش «بدون بخش» می‌شوند)"><?php echo sap_icon( 'trash', 14 ); // phpcs:ignore ?></button></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</details>
+	<?php endif; ?>
+</nav>
+
 <div class="sap-due-filter">
 	<span class="sap-muted sap-small"><?php echo sap_icon( 'clock', 14 ); // phpcs:ignore ?>ددلاین:</span>
 	<?php foreach ( $due_opts as $k => $l ) : ?>
@@ -208,12 +255,13 @@ endif;
 		<input type="hidden" name="project_id_brief" value="<?php echo esc_attr( $pid ); ?>" data-sap-brief-project>
 		<div class="sap-grid-3">
 			<label class="is-wide">عنوان کار<input type="text" name="title" required placeholder="مثلاً: کیورد ریسرچ زیرکلاستر اسکوتر برقی بچگانه"></label>
+			<?php if ( $secs ) : ?><label>بخش پروژه<select name="section"><option value="">— بدون بخش —</option><?php foreach ( $secs as $k => $sv ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $k, $sec ); ?>><?php echo esc_html( $sv['name'] ); ?></option><?php endforeach; ?></select></label><?php endif; ?>
 			<label>حوزه<select name="context"><?php foreach ( sap_contexts() as $k => $label ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 			<label>وضعیت<select name="status"><?php foreach ( sap_task_statuses() as $k => $label ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $k, 'next' ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 			<label>Focus<select name="focus_id"><option value="0">—</option><?php foreach ( $focuses as $f ) : ?><option value="<?php echo esc_attr( $f['id'] ); ?>"><?php echo esc_html( $f['name'] ); ?></option><?php endforeach; ?></select></label>
 			<label>زمان تخمینی (ساعت)<input type="number" name="effort" min="0.25" step="0.25" value="1"></label>
 			<label>مسئول<select name="assignee"><option value="0">—</option><?php foreach ( sap_team_users() as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
-			<label>ددلاین<input type="date" name="due_date" value="<?php echo esc_attr( $new_due ); ?>"></label>
+			<label>ددلاین<input type="date" name="due_date" value="<?php echo esc_attr( $new_due ); ?>" title="کار در ماهِ ددلاینش قرار می‌گیرد"></label>
 			<?php sap_view( 'repeat-field', array( 'value' => '' ) ); ?>
 			<label>آدرس صفحه<input type="url" name="url" dir="ltr"></label>
 			<input type="hidden" name="period" value="<?php echo esc_attr( $period ); ?>">

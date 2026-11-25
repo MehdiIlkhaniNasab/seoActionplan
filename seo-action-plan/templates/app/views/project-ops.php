@@ -113,6 +113,8 @@ $why  = function ( $t ) {
 		</section>
 	<?php endif; ?>
 
+	<?php sap_view( 'section-map', array( 'project' => $project ) ); ?>
+
 	<div class="sap-ops-grid">
 		<section class="sap-panel">
 			<div class="sap-panel-head"><h2>🔔 نیاز به توجه <small><?php echo esc_html( sap_num( count( $attn ) ) ); ?></small></h2></div>

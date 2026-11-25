@@ -3751,4 +3751,37 @@
 		}, true);
 		document.addEventListener('mousedown', function (ev) { if (pop && !pop.contains(ev.target) && !ev.target.closest('.sap-sc[data-type="links"]')) { closePop(); } });
 	})();
+	/* ---- Project sections: add, rename, delete ---- */
+	(function () {
+		var nav = document.querySelector('[data-sap-sections]');
+		if (!nav) { return; }
+		var pid = nav.getAttribute('data-sap-sections');
+		var send = function (d, done) {
+			post('sections/' + pid, d).then(function (r) { toast(r.msg); if (done) { done(r); } }).catch(function (e) { toast(e.message, true); });
+		};
+		nav.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-section-add]');
+			if (!f) { return; }
+			ev.preventDefault();
+			var b = f.querySelector('button');
+			busy(b, '…');
+			send({ do: 'add', name: f.name.value }, function () { location.reload(); });
+			setTimeout(function () { idle(b); }, 1500);
+		});
+		nav.addEventListener('change', function (ev) {
+			var inp = ev.target.closest('[data-sap-section-name]');
+			if (!inp) { return; }
+			send({ do: 'rename', key: inp.closest('li').getAttribute('data-key'), name: inp.value }, function () {
+				var tab = nav.querySelector('a[data-key="' + inp.closest('li').getAttribute('data-key') + '"]');
+				if (tab) { tab.childNodes.forEach(function (n) { if (n.nodeType === 3 && n.textContent.trim()) { n.textContent = inp.value + ' '; } }); }
+			});
+		});
+		nav.addEventListener('click', function (ev) {
+			var del = ev.target.closest('[data-sap-section-del]');
+			if (!del) { return; }
+			var li = del.closest('li');
+			if (!window.confirm('بخش «' + li.querySelector('input').value + '» حذف شود؟ کارهایش «بدون بخش» می‌شوند.')) { return; }
+			send({ do: 'delete', key: li.getAttribute('data-key') }, function () { location.reload(); });
+		});
+	})();
 })();

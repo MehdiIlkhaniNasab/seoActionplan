@@ -3181,3 +3181,83 @@ body.drawer-open .sap-drawer { opacity: 1; visibility: visible; transform: trans
 .sap-sc-links li.is-dead bdi { color: var(--bad); text-decoration: line-through; }
 .sap-sc-dead { font-style: normal; font-size: 10.5px; font-weight: 700; color: #fff; background: var(--bad); border-radius: 6px; padding: 0 6px; justify-self: start; width: max-content; margin-top: 1px; }
 .sap-ledger-note { margin: 10px 16px 0; }
+
+/* ==========================================================================
+   0.35 — Project sections and the sections mind map
+   ========================================================================== */
+.sap-sections { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 10px; }
+.sap-sections > a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--ink-2) !important; font-size: 12.5px; font-weight: 600; }
+.sap-sections > a i { width: 8px; height: 8px; border-radius: 3px; background: var(--c, var(--muted)); }
+.sap-sections > a em { font-style: normal; font-size: 11px; color: var(--muted); font-weight: 500; }
+.sap-sections > a:hover { border-color: var(--c, var(--accent)); }
+.sap-sections > a.is-active { background: var(--c, var(--ink)); border-color: var(--c, var(--ink)); color: #fff !important; }
+.sap-sections > a.is-active i { background: #fff; }
+.sap-sections > a.is-active em { color: rgba(255,255,255,.8); }
+.sap-sections-add { position: relative; }
+.sap-sections-add > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 99px; border: 1px dashed var(--line-2); font-size: 12.5px; color: var(--accent-ink); }
+.sap-sections-add > summary::-webkit-details-marker { display: none; }
+.sap-sections-add[open] > summary { border-style: solid; border-color: var(--accent); }
+.sap-sections-add > form, .sap-sections-edit { position: absolute; z-index: 20; inset-inline-start: 0; background: #fff; border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(15,27,51,.16); }
+.sap-sections-add > form { top: calc(100% + 6px); display: flex; gap: 6px; padding: 10px; border-radius: 14px 14px 0 0; width: 320px; }
+.sap-sections-add > form input { flex: 1; min-width: 0; }
+.sap-sections-edit { top: calc(100% + 58px); width: 320px; list-style: none; margin: 0; padding: 4px 10px 10px; border-radius: 0 0 14px 14px; border-top: 0; display: grid; gap: 4px; }
+.sap-sections-edit li { display: flex; align-items: center; gap: 6px; }
+.sap-sections-edit li i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sap-sections-edit input { flex: 1; min-width: 0; padding: 4px 8px; font-size: 12.5px; }
+.sap-chip.is-sec { background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c) !important; }
+
+/* ---------- Mind map ---------- */
+.sap-mm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.sap-mm-head h2 { margin: 0; font-size: 17px; }
+.sap-mm-head p { margin: 2px 0 0; }
+.sap-mm-head .sap-seg-mini a { padding: 5px 12px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2) !important; }
+.sap-mm-head .sap-seg-mini a.is-active { background: #fff; color: var(--accent-ink) !important; font-weight: 700; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+.sap-mm { --line-c: #CBD5E1; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0 36px; align-items: center; overflow-x: auto; padding: 4px 2px 8px; }
+.sap-mm-bar { display: block; height: 5px; border-radius: 99px; background: rgba(15,27,51,.08); overflow: hidden; }
+.sap-mm-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--c, var(--new)); }
+.sap-mm-root { position: relative; display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--side); color: #fff; box-shadow: 0 14px 30px rgba(11,21,48,.22); }
+.sap-mm-root b { font-size: 15.5px; }
+.sap-mm-root span { font-size: 12px; color: #B8C4DD; }
+.sap-mm-root .sap-mm-bar { background: rgba(255,255,255,.14); }
+.sap-mm-root::after { content: ''; position: absolute; top: 50%; inset-inline-end: -36px; width: 36px; border-top: 2px solid var(--line-c); }
+.sap-mm-branches { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 14px; }
+.sap-mm-branch { position: relative; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 28px; align-items: center; padding-inline-start: 18px; }
+/* Trunk: a vertical line joining the branches, and a short stub to each. */
+.sap-mm-branch::before { content: ''; position: absolute; inset-inline-start: 0; top: 50%; width: 18px; border-top: 2px solid var(--line-c); }
+.sap-mm-branch::after { content: ''; position: absolute; inset-inline-start: 0; top: -7px; bottom: -7px; border-inline-start: 2px solid var(--line-c); }
+.sap-mm-branch:first-child::after { top: 50%; }
+.sap-mm-branch:last-child::after { bottom: 50%; }
+.sap-mm-branch:only-child::after { display: none; }
+.sap-mm-sec { position: relative; display: grid; gap: 3px; padding: 11px 14px; border-radius: 14px; background: #fff; border: 1.5px solid var(--c); color: var(--ink) !important; box-shadow: 0 6px 18px color-mix(in srgb, var(--c) 14%, transparent); }
+.sap-mm-sec:hover { background: color-mix(in srgb, var(--c) 6%, #fff); }
+.sap-mm-sec b { font-size: 14px; color: var(--c); }
+.sap-mm-sec span { font-size: 11.5px; color: var(--muted); }
+.sap-mm-sec.is-complete { background: color-mix(in srgb, var(--c) 10%, #fff); }
+.sap-mm-sec::after { content: ''; position: absolute; top: 50%; inset-inline-end: -28px; width: 28px; border-top: 2px solid color-mix(in srgb, var(--c) 45%, #fff); }
+.sap-mm-sec:only-child::after { display: none; }
+.sap-mm-leaves { list-style: none; margin: 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px; border-inline-start: 2px solid color-mix(in srgb, var(--c) 45%, #fff); border-radius: 0 12px 12px 0; }
+.sap-mm-leaf a { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 10px 4px 8px; border-radius: 99px; border: 1px solid var(--line); background: #fff; font-size: 12px; color: var(--ink-2) !important; }
+.sap-mm-leaf a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sap-mm-leaf a i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-2); font-style: normal; font-size: 9px; display: grid; place-items: center; }
+.sap-mm-leaf a em { font-style: normal; font-size: 10.5px; color: var(--bad); font-weight: 700; }
+.sap-mm-leaf a:hover { border-color: var(--c); }
+.sap-mm-leaf.is-done a { background: color-mix(in srgb, var(--c) 9%, #fff); border-color: transparent; color: var(--muted) !important; }
+.sap-mm-leaf.is-done a span { text-decoration: line-through; }
+.sap-mm-leaf.is-done a i { background: var(--new); border-color: var(--new); color: #fff; }
+.sap-mm-leaf.is-doing a i { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 38%, transparent 42%); }
+.sap-mm-leaf.is-waiting a i { border-color: var(--warn); }
+.sap-mm-leaf.is-late a { border-color: #F3C9C9; }
+.sap-mm-leaf.is-late a i { border-color: var(--bad); }
+.sap-mm-leaf.is-more a { border-style: dashed; color: var(--accent-ink) !important; }
+.sap-mm-legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); margin: 10px 0 0; }
+.sap-mm-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line-2); margin-inline-end: 5px; vertical-align: -1px; }
+.sap-mm-legend .is-done::before { background: var(--new); border-color: var(--new); }
+.sap-mm-legend .is-doing::before { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 38%, transparent 42%); }
+.sap-mm-legend .is-waiting::before { border-color: var(--warn); }
+.sap-mm-legend .is-late::before { border-color: var(--bad); }
+@media (max-width: 900px) {
+	.sap-mm { grid-template-columns: 1fr; gap: 18px; }
+	.sap-mm-root::after { display: none; }
+	.sap-mm-branch { grid-template-columns: 1fr; gap: 8px; }
+	.sap-mm-sec::after { display: none; }
+}

@@ -117,6 +117,7 @@ function sap_install() {
 		context varchar(30) NOT NULL DEFAULT 'management',
 		status varchar(20) NOT NULL DEFAULT 'inbox',
 		period varchar(7) NOT NULL DEFAULT '',
+		section varchar(40) NOT NULL DEFAULT '',
 		assignee bigint(20) unsigned NOT NULL DEFAULT 0,
 		waiting_for varchar(190) NOT NULL DEFAULT '',
 		due_date date NULL,

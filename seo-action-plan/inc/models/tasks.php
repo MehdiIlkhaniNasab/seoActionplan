@@ -60,7 +60,7 @@ function sap_task_hydrate( $row ) {
 	$row['start_date']   = (string) ( $row['start_date'] ?? '' );
 	$row['delegated_at'] = (string) ( $row['delegated_at'] ?? '' );
 	$row['needs_client']  = (int) ( $row['needs_client'] ?? 0 );
-	foreach ( array( 'notes', 'result', 'url', 'waiting_for', 'keyword', 'period', 'recurring', 'source', 'ai_ref', 'ai_output', 'outcome', 'client_status', 'client_note', 'client_link' ) as $k ) {
+	foreach ( array( 'notes', 'result', 'url', 'waiting_for', 'keyword', 'period', 'section', 'recurring', 'source', 'ai_ref', 'ai_output', 'outcome', 'client_status', 'client_note', 'client_link' ) as $k ) {
 		$row[ $k ] = (string) ( $row[ $k ] ?? '' );
 	}
 	return $row;
@@ -127,6 +127,7 @@ function sap_task_save( $data, $id = 0 ) {
 		'url'         => 'esc_url_raw',
 		'keyword'     => 'sanitize_text_field',
 		'recurring'   => 'sanitize_key',
+		'section'     => 'sanitize_key',
 		'source'      => 'sanitize_key',
 		'ai_ref'      => 'sanitize_key',
 		'ai_output'   => 'sanitize_textarea_field',
@@ -198,6 +199,18 @@ function sap_task_save( $data, $id = 0 ) {
 	}
 	if ( array_key_exists( 'score', $data ) ) {
 		$fields['score'] = (float) $data['score'];
+	}
+	// A task lives in the month of its deadline: on creation, and when the deadline of an
+	// open task moves (unless the month itself was changed in the same save).
+	if ( ! empty( $fields['due_date'] ) ) {
+		$pid_of  = (int) ( $fields['project_id'] ?? ( $before['project_id'] ?? 0 ) );
+		$due_per = sap_period_of( $fields['due_date'], $pid_of );
+		if ( ! $before ) {
+			$fields['period'] = $due_per;
+		} elseif ( (string) $before['due_date'] !== (string) $fields['due_date'] && ! in_array( $before['status'], array( 'done', 'dropped' ), true )
+			&& ( ! isset( $fields['period'] ) || $fields['period'] === (string) $before['period'] ) ) {
+			$fields['period'] = $due_per;
+		}
 	}
 	$fields['updated_at'] = sap_now();
 	// Work started: the clock of «how many days has this been open».
