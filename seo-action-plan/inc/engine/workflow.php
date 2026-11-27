@@ -298,8 +298,14 @@ function sap_pm_propose( $data ) {
 	if ( '' === trim( (string) ( $data['title'] ?? '' ) ) ) {
 		return new WP_Error( 'sap_pm', 'عنوان کار الزامی است.' );
 	}
+	$dup = sap_task_dup_guard( $p['id'], (string) $data['title'], ! empty( $data['dup_ok'] ) );
+	if ( '' !== $dup ) {
+		return new WP_Error( 'sap_dup', $dup );
+	}
+	$secs = sap_sections( $p );
 	$id = sap_task_save( array(
 		'project_id' => $p['id'],
+		'section'    => isset( $secs[ (string) ( $data['section'] ?? '' ) ] ) ? (string) $data['section'] : '',
 		'title'      => $data['title'],
 		'notes'      => $data['notes'] ?? '',
 		'outcome'    => $data['outcome'] ?? '',
@@ -639,6 +645,8 @@ add_action( 'admin_post_sap_pm_task', function () {
 		'effort'     => sap_post( 'effort' ),
 		'checklist'  => sap_checklist_posted(),
 		'repeat_every' => sap_post( 'repeat_every' ),
+		'section'    => sap_post( 'section' ),
+		'dup_ok'     => sap_post( 'dup_ok' ),
 	) );
 	sap_back( sap_url( 'pm' ), is_wp_error( $r ) ? $r->get_error_message() : ( sap_can() ? 'کار ثبت و واگذار شد.' : 'کار ثبت شد و بعد از تأیید مدیر سئو به مسئول واگذار می‌شود.' ), ! is_wp_error( $r ) );
 } );

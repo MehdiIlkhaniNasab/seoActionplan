@@ -112,6 +112,9 @@ $guide = function ( $notes ) {
 	<?php endif; ?>
 </header>
 
+<?php sap_view( 'mind-dump' ); // Private notebook: only this person sees it. ?>
+
+
 <div class="sap-my-kpis">
 	<div class="is-main">
 		<span>پیشرفت این ماه</span>

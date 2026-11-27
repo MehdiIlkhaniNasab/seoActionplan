@@ -132,10 +132,11 @@ function sap_task_carried_from( $t ) {
  * Mind map data: per section (and «بدون بخش») the tasks of a period, open
  * first, with counts.
  *
- * @param string $period '' = all months.
+ * @param string        $period '' = all months.
+ * @param callable|null $keep   Only tasks it accepts (e.g. a project manager's own).
  * @return array[] {key, name, color, done, open, tasks[]}
  */
-function sap_section_map( $project, $period = '' ) {
+function sap_section_map( $project, $period = '', $keep = null ) {
 	$secs  = sap_sections( $project );
 	$nodes = array();
 	foreach ( $secs as $k => $s ) {
@@ -143,7 +144,7 @@ function sap_section_map( $project, $period = '' ) {
 	}
 	$nodes[''] = array( 'key' => '', 'name' => 'بدون بخش', 'color' => '#94A3B8', 'done' => 0, 'open' => 0, 'tasks' => array() );
 	foreach ( sap_tasks( array( 'project_id' => $project['id'], 'period' => $period ) ) as $t ) {
-		if ( in_array( $t['status'], array( 'dropped', 'proposed', 'someday' ), true ) ) {
+		if ( in_array( $t['status'], array( 'dropped', 'proposed', 'someday' ), true ) || ( $keep && ! $keep( $t ) ) ) {
 			continue;
 		}
 		$k = isset( $nodes[ $t['section'] ] ) ? $t['section'] : '';
@@ -193,6 +194,92 @@ add_action( 'rest_api_init', function () {
 			}
 			$r = sap_section_change( $p, sanitize_key( (string) $req->get_param( 'do' ) ), (string) $req->get_param( 'key' ), (string) $req->get_param( 'name' ) );
 			return is_wp_error( $r ) ? $r : array( 'ok' => true, 'sections' => $r, 'msg' => 'بخش‌های پروژه ذخیره شد' );
+		},
+	) );
+} );
+
+/* ---------------------------------------------------------------------------
+ * The same task twice? Similar tasks of a project
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Words of a task title that carry meaning (normalized, stop words out).
+ */
+function sap_task_title_words( $title ) {
+	static $stop = array( 'و', 'در', 'به', 'از', 'برای', 'با', 'را', 'که', 'این', 'آن', 'یک', 'کار', 'انجام', 'صفحه', 'های', 'ها', 'هر', 'تا', 'کن', 'کنید', 'شود', 'شده', 'کردن', 'بشه', 'باید' );
+	$w = array_diff( sap_tokens( mb_strtolower( (string) $title ) ), $stop );
+	return array_values( array_unique( $w ) );
+}
+
+/**
+ * Tasks of a project that look like the same work: open ones and those done in
+ * the last 60 days, by how many title words they share.
+ *
+ * @return array[] {id, title, status, label, assignee, due, period, score, same}
+ */
+function sap_task_similar( $project_id, $title, $exclude = 0, $limit = 5 ) {
+	$mine = sap_task_title_words( $title );
+	if ( count( $mine ) < 2 && mb_strlen( trim( (string) $title ) ) < 6 ) {
+		return array();
+	}
+	$norm  = trim( preg_replace( '/\s+/u', ' ', sap_norm_text( mb_strtolower( (string) $title ) ) ) );
+	$since = gmdate( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS );
+	$out   = array();
+	foreach ( sap_tasks( array( 'project_id' => $project_id ) ) as $t ) {
+		if ( (int) $t['id'] === (int) $exclude || 'dropped' === $t['status'] || ( 'done' === $t['status'] && (string) $t['done_at'] < $since ) ) {
+			continue;
+		}
+		$same  = trim( preg_replace( '/\s+/u', ' ', sap_norm_text( mb_strtolower( $t['title'] ) ) ) ) === $norm;
+		$other = sap_task_title_words( $t['title'] );
+		$inter = count( array_intersect( $mine, $other ) );
+		$score = $same ? 1 : ( $inter ? $inter / max( 1, min( count( $mine ), count( $other ) ) ) * ( $inter / max( 1, count( array_unique( array_merge( $mine, $other ) ) ) ) ) ** 0.5 : 0 );
+		if ( $same || ( $inter >= 2 && $score >= 0.5 ) ) {
+			$out[] = array(
+				'id'       => (int) $t['id'],
+				'title'    => $t['title'],
+				'status'   => $t['status'],
+				'label'    => sap_task_statuses()[ $t['status'] ] ?? $t['status'],
+				'assignee' => sap_user_name( $t['assignee'] ),
+				'due'      => $t['due_date'] ? sap_jdate( $t['due_date'], 'day' ) : '',
+				'period'   => $t['period'] ? sap_period_label( $t['period'] ) : '',
+				'score'    => round( $score, 2 ),
+				'same'     => $same || $score >= 0.85,
+				'url'      => sap_project_url( $project_id, 'plan', array( 'task' => $t['id'] ) ),
+			);
+		}
+	}
+	usort( $out, function ( $a, $b ) {
+		return array( 'done' === $a['status'] ? 1 : 0, -$a['score'] ) <=> array( 'done' === $b['status'] ? 1 : 0, -$b['score'] );
+	} );
+	return array_slice( $out, 0, $limit );
+}
+
+/**
+ * Refuse a new task that is clearly the same as an open one, unless confirmed.
+ *
+ * @return string '' or the message naming the existing task.
+ */
+function sap_task_dup_guard( $project_id, $title, $confirmed ) {
+	if ( $confirmed ) {
+		return '';
+	}
+	foreach ( sap_task_similar( $project_id, $title, 0, 3 ) as $s ) {
+		if ( $s['same'] && 'done' !== $s['status'] ) {
+			return sprintf( 'این کار قبلاً ثبت شده: «%s» (%s%s). اگر کار دیگری است، عنوان را دقیق‌تر بنویسید یا «با این حال ثبت شود» را بزنید.', $s['title'], $s['label'], '' !== $s['assignee'] ? '، ' . $s['assignee'] : '' );
+		}
+	}
+	return '';
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'seoactionplan/v1', '/tasks/similar', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () {
+			return sap_can() || sap_is_pm();
+		},
+		'callback'            => function ( WP_REST_Request $req ) {
+			$pid = absint( $req->get_param( 'project' ) );
+			return array( 'ok' => true, 'items' => $pid ? sap_task_similar( $pid, (string) $req->get_param( 'title' ), absint( $req->get_param( 'exclude' ) ) ) : array() );
 		},
 	) );
 } );

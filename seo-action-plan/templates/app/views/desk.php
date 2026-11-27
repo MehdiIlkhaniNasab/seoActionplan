@@ -47,6 +47,9 @@ $att   = function ( $list ) {
 	<a class="sap-btn is-soft" href="<?php echo esc_url( sap_url( 'calendar' ) ); ?>"><?php echo sap_icon( 'calendar', 16 ); // phpcs:ignore ?>تقویم کارهای ماه</a>
 </header>
 
+<?php sap_view( 'mind-dump' ); // Private notebook: only this person sees it. ?>
+
+
 <div class="sap-desk-stats">
 	<a href="#client" class="<?php echo $d['client'] ? 'is-on' : ''; ?>"><b><?php echo esc_html( sap_num( count( $d['client'] ) ) ); ?></b><span>درخواست کارفرما</span></a>
 	<a href="#review" class="<?php echo $d['review'] ? 'is-on' : ''; ?>"><b><?php echo esc_html( sap_num( count( $d['review'] ) ) ); ?></b><span>در انتظار تأیید</span></a>

@@ -140,6 +140,21 @@ $tabs = array( 'all' => 'همه', 'open' => 'در جریان', 'late' => 'عقب
 				<div class="is-good"><b><?php echo esc_html( sap_num( $counts['done'] ) ); ?></b><span>انجام شده</span></div>
 			</div>
 
+			<?php
+			// Sections of the project and their graph (a project manager sees the tasks they assigned).
+			$pm_base = sap_url( 'pmp', $base );
+			sap_view( 'section-tabs', array( 'project' => $project ) );
+			sap_view( 'section-map', array(
+				'project'  => $project,
+				'keep'     => $mine_only ? function ( $t ) use ( $me ) {
+					return (int) $t['created_by'] === $me;
+				} : null,
+				'base'     => $pm_base,
+				'task_url' => function ( $t ) use ( $pm_base ) {
+					return $pm_base . '#t-' . $t['id'];
+				},
+			) );
+			?>
 			<?php sap_view( 'pm-assist', array( 'project' => $project ) ); ?>
 
 			<div class="sap-pm-track" data-sap-pm-track>

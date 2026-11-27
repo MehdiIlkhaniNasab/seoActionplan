@@ -519,6 +519,10 @@ add_action( 'admin_post_sap_task_save', function () {
 		if ( '' === trim( (string) ( $data['title'] ?? '' ) ) ) {
 			sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ), 'عنوان کار الزامی است.', false );
 		}
+		$dup = sap_task_dup_guard( $pid, (string) $data['title'], (bool) sap_post( 'dup_ok' ) );
+		if ( '' !== $dup ) {
+			sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ) . '#capture', $dup, false );
+		}
 	}
 	if ( $id && ! sap_can() && 'done' === ( $data['status'] ?? '' ) ) {
 		$r = sap_task_submit( $task, (string) ( $data['result'] ?? $task['result'] ), $data['spent'] ?? null );

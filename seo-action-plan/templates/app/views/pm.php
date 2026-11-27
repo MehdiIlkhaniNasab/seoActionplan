@@ -32,6 +32,9 @@ foreach ( $mine as $t ) {
 	<a class="sap-btn is-soft" href="<?php echo esc_url( sap_url( 'pmp' ) ); ?>"><?php echo sap_icon( 'grid', 16 ); // phpcs:ignore ?>همه کارهای هر پروژه</a>
 </header>
 
+<?php sap_view( 'mind-dump' ); // Private notebook: only this person sees it. ?>
+
+
 <?php if ( $reviews ) : ?>
 	<section class="sap-desk-sec" id="review">
 		<h2><?php echo sap_icon( 'check', 18 ); // phpcs:ignore ?>منتظر تأیید شما <small><?php echo esc_html( sap_num( count( $reviews ) ) ); ?> گزارش · تأیید کنید یا با بازخورد برگردانید</small></h2>
@@ -72,13 +75,23 @@ foreach ( $mine as $t ) {
 <div class="sap-pm-grid">
 	<section class="sap-panel sap-pm-form">
 		<div class="sap-panel-head"><h2><?php echo sap_icon( 'plus' ); // phpcs:ignore ?>ثبت کار جدید</h2></div>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form>
+		<?php
+		$sec_map = array();
+		foreach ( $projects as $p ) {
+			foreach ( sap_sections( $p ) as $sk => $sv ) {
+				$sec_map[ $p['id'] ][] = array( $sk, $sv['name'] );
+			}
+		}
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-sap-secmap="<?php echo esc_attr( wp_json_encode( $sec_map, JSON_UNESCAPED_UNICODE ) ); ?>">
 			<?php sap_form_fields( 'sap_pm_task' ); ?>
 			<div class="sap-grid-2">
 				<label>پروژه<select name="project_id" required><?php foreach ( $projects as $p ) : ?><option value="<?php echo esc_attr( $p['id'] ); ?>"><?php echo esc_html( $p['name'] ); ?></option><?php endforeach; ?></select></label>
 				<label>نوع کار<select name="context"><?php foreach ( sap_contexts() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></label>
 			</div>
-			<label>عنوان کار<input type="text" name="title" required placeholder="مثلاً: نوشتن توضیحات ۱۰ محصول دسته اسکوتر برقی"></label>
+			<label class="sap-pm-sec" data-sap-secfield hidden>بخش پروژه<select name="section"><option value="">— بدون بخش —</option></select></label>
+			<label>عنوان کار<input type="text" name="title" required autocomplete="off" placeholder="مثلاً: نوشتن توضیحات ۱۰ محصول دسته اسکوتر برقی"></label>
+			<div class="sap-dup" data-sap-dup hidden aria-live="polite"></div>
 			<label>توضیحات کار
 				<textarea name="notes" rows="6" data-sap-brief-notes placeholder="چه کاری، روی کدام صفحه‌ها، با چه نتیجه‌ای؟ کوتاه هم بنویسید، «شفاف‌سازی» کاملش می‌کند."></textarea>
 			</label>

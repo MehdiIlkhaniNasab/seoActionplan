@@ -63,6 +63,9 @@ $strip = function ( $name ) use ( $load, $today ) {
 	</label>
 </header>
 
+<?php sap_view( 'mind-dump' ); // Private notebook: only this person sees it. ?>
+
+
 <div class="sap-desk-stats sap-coord-stats">
 	<a href="#" data-sap-coord-pane="triage" class="<?php echo $triage ? 'is-warn' : ''; ?>"><b><?php echo esc_html( sap_num( count( $triage ) ) ); ?></b><span>منتظر تعیین تکلیف</span></a>
 	<a href="#" data-sap-coord-pane="mine" class="<?php echo $mine_today ? 'is-on' : ''; ?>"><b><?php echo esc_html( sap_num( $mine_today ) ); ?></b><span>کار خودم برای امروز</span></a>

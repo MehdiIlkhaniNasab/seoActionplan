@@ -3212,52 +3212,134 @@ body.drawer-open .sap-drawer { opacity: 1; visibility: visible; transform: trans
 .sap-mm-head p { margin: 2px 0 0; }
 .sap-mm-head .sap-seg-mini a { padding: 5px 12px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2) !important; }
 .sap-mm-head .sap-seg-mini a.is-active { background: #fff; color: var(--accent-ink) !important; font-weight: 700; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
-.sap-mm { --line-c: #CBD5E1; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0 36px; align-items: center; overflow-x: auto; padding: 4px 2px 8px; }
-.sap-mm-bar { display: block; height: 5px; border-radius: 99px; background: rgba(15,27,51,.08); overflow: hidden; }
-.sap-mm-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--c, var(--new)); }
-.sap-mm-root { position: relative; display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--side); color: #fff; box-shadow: 0 14px 30px rgba(11,21,48,.22); }
-.sap-mm-root b { font-size: 15.5px; }
-.sap-mm-root span { font-size: 12px; color: #B8C4DD; }
-.sap-mm-root .sap-mm-bar { background: rgba(255,255,255,.14); }
-.sap-mm-root::after { content: ''; position: absolute; top: 50%; inset-inline-end: -36px; width: 36px; border-top: 2px solid var(--line-c); }
-.sap-mm-branches { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 14px; }
-.sap-mm-branch { position: relative; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 28px; align-items: center; padding-inline-start: 18px; }
-/* Trunk: a vertical line joining the branches, and a short stub to each. */
-.sap-mm-branch::before { content: ''; position: absolute; inset-inline-start: 0; top: 50%; width: 18px; border-top: 2px solid var(--line-c); }
-.sap-mm-branch::after { content: ''; position: absolute; inset-inline-start: 0; top: -7px; bottom: -7px; border-inline-start: 2px solid var(--line-c); }
-.sap-mm-branch:first-child::after { top: 50%; }
-.sap-mm-branch:last-child::after { bottom: 50%; }
-.sap-mm-branch:only-child::after { display: none; }
-.sap-mm-sec { position: relative; display: grid; gap: 3px; padding: 11px 14px; border-radius: 14px; background: #fff; border: 1.5px solid var(--c); color: var(--ink) !important; box-shadow: 0 6px 18px color-mix(in srgb, var(--c) 14%, transparent); }
-.sap-mm-sec:hover { background: color-mix(in srgb, var(--c) 6%, #fff); }
-.sap-mm-sec b { font-size: 14px; color: var(--c); }
-.sap-mm-sec span { font-size: 11.5px; color: var(--muted); }
-.sap-mm-sec.is-complete { background: color-mix(in srgb, var(--c) 10%, #fff); }
-.sap-mm-sec::after { content: ''; position: absolute; top: 50%; inset-inline-end: -28px; width: 28px; border-top: 2px solid color-mix(in srgb, var(--c) 45%, #fff); }
-.sap-mm-sec:only-child::after { display: none; }
-.sap-mm-leaves { list-style: none; margin: 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px; border-inline-start: 2px solid color-mix(in srgb, var(--c) 45%, #fff); border-radius: 0 12px 12px 0; }
-.sap-mm-leaf a { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 10px 4px 8px; border-radius: 99px; border: 1px solid var(--line); background: #fff; font-size: 12px; color: var(--ink-2) !important; }
-.sap-mm-leaf a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sap-mm-leaf a i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-2); font-style: normal; font-size: 9px; display: grid; place-items: center; }
-.sap-mm-leaf a em { font-style: normal; font-size: 10.5px; color: var(--bad); font-weight: 700; }
-.sap-mm-leaf a:hover { border-color: var(--c); }
-.sap-mm-leaf.is-done a { background: color-mix(in srgb, var(--c) 9%, #fff); border-color: transparent; color: var(--muted) !important; }
-.sap-mm-leaf.is-done a span { text-decoration: line-through; }
-.sap-mm-leaf.is-done a i { background: var(--new); border-color: var(--new); color: #fff; }
-.sap-mm-leaf.is-doing a i { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 38%, transparent 42%); }
-.sap-mm-leaf.is-waiting a i { border-color: var(--warn); }
-.sap-mm-leaf.is-late a { border-color: #F3C9C9; }
-.sap-mm-leaf.is-late a i { border-color: var(--bad); }
-.sap-mm-leaf.is-more a { border-style: dashed; color: var(--accent-ink) !important; }
 .sap-mm-legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); margin: 10px 0 0; }
 .sap-mm-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line-2); margin-inline-end: 5px; vertical-align: -1px; }
 .sap-mm-legend .is-done::before { background: var(--new); border-color: var(--new); }
 .sap-mm-legend .is-doing::before { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 38%, transparent 42%); }
 .sap-mm-legend .is-waiting::before { border-color: var(--warn); }
 .sap-mm-legend .is-late::before { border-color: var(--bad); }
-@media (max-width: 900px) {
-	.sap-mm { grid-template-columns: 1fr; gap: 18px; }
-	.sap-mm-root::after { display: none; }
-	.sap-mm-branch { grid-template-columns: 1fr; gap: 8px; }
-	.sap-mm-sec::after { display: none; }
+
+/* ==========================================================================
+   0.36 — Sections graph, no-duplicate task hints, «ذهنت را خالی کن»
+   ========================================================================== */
+
+/* ---------- Sections graph ---------- */
+.sap-graph-wrap { overflow-x: auto; margin: 0 -6px; }
+.sap-graph { display: block; width: 100%; min-width: 620px; height: auto; max-height: 560px; font-family: var(--font); }
+.sap-g-edge { fill: none; opacity: .32; transition: opacity .2s; }
+.sap-g-core { fill: var(--side); }
+.sap-g-title { fill: #fff; font-size: 16px; font-weight: 800; text-anchor: middle; }
+.sap-g-sub { fill: #A9B7D3; font-size: 12px; text-anchor: middle; }
+.sap-g-node { cursor: pointer; outline: none; transition: opacity .2s; }
+.sap-g-node .sap-g-disc { transition: stroke-width .15s; }
+.sap-g-node:hover .sap-g-disc, .sap-g-node:focus-visible .sap-g-disc, .sap-g-node.is-on .sap-g-disc { stroke-width: 3; }
+.sap-g-count { font-size: 14px; font-weight: 800; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; }
+.sap-g-name { font-size: 13px; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+.sap-g-more { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+.sap-g-dot circle { stroke: #fff; stroke-width: 2; transition: r .15s; }
+.sap-g-dot:hover circle, .sap-g-dot:focus circle { r: 9; }
+.sap-g-dot.is-todo circle { stroke: #94A3B8; stroke-width: 1.2; }
+.sap-g-node.is-dim, .sap-g-edge.is-dim { opacity: .14; }
+.sap-mm-legend span::before { background: var(--c) !important; border-color: var(--c) !important; }
+.sap-g-detail { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.sap-g-pick button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sap-g-pick button i { width: 8px; height: 8px; border-radius: 3px; background: var(--c, var(--muted)); }
+.sap-g-pick button em { font-style: normal; font-size: 11px; color: var(--muted); font-weight: 500; }
+.sap-g-pick button.is-active { background: var(--c, var(--ink)); border-color: var(--c, var(--ink)); color: #fff; }
+.sap-g-pick button.is-active i { background: #fff; }
+.sap-g-pick button.is-active em { color: rgba(255,255,255,.8); }
+.sap-g-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.sap-g-lane { border-radius: 14px; background: var(--soft); border: 1px solid var(--line); padding: 10px; min-width: 0; }
+.sap-g-lane.is-doing { background: #F3F7FF; border-color: #D6E3FB; }
+.sap-g-lane.is-done { background: #F4FBF6; border-color: #D3ECDD; }
+.sap-g-lane h3 { margin: 0 4px 8px; font-size: 13px; }
+.sap-g-lane ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; max-height: 340px; overflow: auto; }
+.sap-g-lane li { background: #fff; border-radius: 10px; padding: 6px 9px; border: 1px solid transparent; }
+.sap-g-lane li:hover { border-color: var(--line-2); }
+.sap-g-lane li a { display: flex; align-items: center; gap: 7px; color: var(--ink) !important; font-size: 12.5px; font-weight: 600; }
+.sap-g-lane li a i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.sap-g-lane li a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sap-g-lane li small { display: block; font-size: 11px; color: var(--muted); padding-inline-start: 15px; }
+.sap-g-lane li small em { font-style: normal; color: var(--bad); font-weight: 700; }
+.sap-g-lane.is-done li a { color: var(--muted) !important; text-decoration: line-through; }
+.sap-g-lane.is-empty ul::after { content: '—'; color: var(--muted); padding: 6px; }
+@media (max-width: 760px) { .sap-g-lanes { grid-template-columns: 1fr; } }
+
+/* Sections control in the project manager's panel. */
+.sap-sections.is-manage { margin: 12px 0; }
+.sap-sections-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.sap-sections-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px; background: color-mix(in srgb, var(--c) 11%, #fff); color: var(--c); font-size: 12.5px; font-weight: 700; }
+.sap-sections-pill i { width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+
+/* ---------- Similar tasks while typing ---------- */
+.sap-dup { margin: -2px 0 4px; padding: 10px 12px; border-radius: 12px; background: #F7FAFE; border: 1px solid var(--line); font-size: 12.5px; }
+.sap-dup b { display: block; font-size: 12.5px; color: var(--ink-2); margin-bottom: 4px; }
+.sap-dup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.sap-dup li a { font-weight: 600; }
+.sap-dup li small { color: var(--muted); margin-inline-start: 6px; }
+.sap-dup li.is-done a { color: var(--muted); text-decoration: line-through; }
+.sap-dup.is-same { background: #FFF6F6; border-color: #F3C9C9; }
+.sap-dup.is-same b { color: var(--bad); }
+.sap-dup .sap-check { margin-top: 8px; font-weight: 600; }
+.sap-grid-3 .sap-dup.is-wide, .sap-grid-2 .sap-dup.is-wide { grid-column: 1 / -1; }
+
+/* ---------- «ذهنت را خالی کن» — a private notebook ---------- */
+.sap-mind { --m-ink: #221E3D; --m-acc: #5B4BB7; --m-soft: #F1EFFA; --m-rule: #E8E5F3; --m-margin: #EFC7CF; margin: 0 0 18px; border-radius: 18px; background: #fff; border: 1px solid #E4E1F2; box-shadow: var(--shadow); }
+.sap-mind > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px; }
+.sap-mind > summary::-webkit-details-marker { display: none; }
+.sap-mind > summary:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(91,75,183,.18); }
+.sap-mind-mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--m-soft); color: var(--m-acc); flex: none; }
+.sap-mind-sum { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sap-mind-sum b { font-size: 15px; color: var(--m-ink); }
+.sap-mind-sum small { font-size: 12px; color: var(--muted); }
+.sap-mind-badge { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--m-acc); background: var(--m-soft); padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+.sap-mind-lock { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.sap-mind[open] > summary { border-bottom: 1px solid var(--m-rule); border-radius: 18px 18px 0 0; }
+.sap-mind-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0; }
+.sap-mind-page { padding: 14px 18px 16px; border-inline-end: 1px solid var(--m-rule); }
+.sap-mind-bar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.sap-mind-state { margin-inline-end: auto; color: var(--m-acc); }
+/* The page: ruled lines the text sits on, and a margin line on the right. */
+.sap-mind-page textarea { display: block; width: 100%; min-height: 288px; resize: vertical; border: 0; outline: none; border-radius: 10px; padding: 0 30px 0 12px; font: inherit; font-size: 15px; line-height: 32px; color: var(--m-ink); background-color: #FDFCFF; background-image: linear-gradient(to left, transparent 18px, var(--m-margin) 18px, var(--m-margin) 19.5px, transparent 19.5px), repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--m-rule) 31px, var(--m-rule) 32px); background-attachment: local; box-shadow: inset 0 0 0 1px var(--m-rule); }
+.sap-mind-page textarea:focus { box-shadow: inset 0 0 0 1px var(--m-acc), 0 0 0 4px rgba(91,75,183,.12); }
+.sap-mind-page textarea::placeholder { color: #A7A2C4; }
+.sap-mind-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.sap-mind-actions .sap-btn.is-primary { background: var(--m-acc); border-color: var(--m-acc); box-shadow: 0 8px 18px rgba(91,75,183,.25); }
+.sap-mind-history { margin-top: 12px; font-size: 12.5px; }
+.sap-mind-history summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.sap-mind-history ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.sap-mind-history button { display: flex; gap: 10px; width: 100%; text-align: start; border: 0; background: transparent; padding: 5px 6px; border-radius: 8px; font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+.sap-mind-history button:hover { background: var(--m-soft); }
+.sap-mind-history button b { flex: none; color: var(--m-acc); font-weight: 700; }
+.sap-mind-history button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sap-mind-read { padding: 14px 18px 18px; display: grid; gap: 14px; align-content: start; background: linear-gradient(180deg, #FAF9FE, #fff 60%); border-radius: 0 0 18px 0; }
+.sap-mind-read h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--m-acc); font-weight: 800; }
+.sap-mind-empty { color: var(--muted); font-size: 13px; padding: 18px 4px; }
+.sap-mind-empty b { display: block; color: var(--m-ink); font-size: 14.5px; margin-bottom: 4px; }
+.sap-mind-empty p { margin: 0; line-height: 1.9; }
+.sap-mind-busy ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sap-mind-busy li { padding: 4px 12px; border-radius: 99px; background: var(--m-soft); color: var(--m-ink); font-size: 12.5px; font-weight: 600; }
+.sap-mind-ch p { margin: 0; padding: 8px 12px; border-inline-start: 3px solid var(--m-acc); background: #fff; border-radius: 0 10px 10px 0; color: var(--m-ink); font-size: 13.5px; line-height: 1.9; }
+.sap-mind-start ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sap-mind-start ol li { counter-increment: step; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13.5px; color: var(--m-ink); font-weight: 600; line-height: 1.8; }
+.sap-mind-start ol li::before { content: counter(step, persian); width: 24px; height: 24px; border-radius: 50%; background: var(--m-acc); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; margin-top: 1px; }
+.sap-mind-start p { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.9; }
+.sap-mind-g { margin-top: 6px; }
+.sap-mind-g h5 { margin: 6px 0 4px; font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.sap-mind-g.is-now h5 { color: var(--bad); }
+.sap-mind-g ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sap-mind-g li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border-radius: 10px; background: #fff; border: 1px solid var(--m-rule); }
+.sap-mind-g li label { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; margin: 0; font-size: 13px; color: var(--m-ink); cursor: pointer; }
+.sap-mind-g li input { accent-color: var(--m-acc); margin-top: 5px; }
+.sap-mind-g li.is-done label span { text-decoration: line-through; color: var(--muted); }
+.sap-mind-made { font-style: normal; font-size: 11.5px; color: var(--new); font-weight: 700; }
+.sap-mind-mkf { display: inline-flex; gap: 6px; align-items: center; }
+.sap-mind-mkf select { max-width: 160px; padding: 3px 6px; font-size: 12px; }
+@media (max-width: 860px) {
+	.sap-mind-body { grid-template-columns: 1fr; }
+	.sap-mind-page { border-inline-end: 0; border-bottom: 1px solid var(--m-rule); }
+	.sap-mind-read { border-radius: 0 0 18px 18px; }
+	.sap-mind-lock { display: none; }
 }
+.sap-mind-g li label { flex-direction: row !important; align-items: flex-start !important; }
+.sap-mind-g li input[type="checkbox"] { width: 17px; height: 17px; flex: none; }

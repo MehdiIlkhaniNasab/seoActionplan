@@ -20,10 +20,12 @@ $today = current_time( 'Y-m-d' );
 $fresh = $ps['last'] && 0 === strpos( (string) $ps['last']['at'], $today );
 $show_project = $show_project ?? true;
 ?>
-<details class="sap-pm-row is-<?php echo esc_attr( $b ); ?>" id="t-<?php echo esc_attr( $t['id'] ); ?>" data-bucket="<?php echo esc_attr( $b ); ?>" data-who="<?php echo esc_attr( $t['assignee'] ); ?>">
+<details class="sap-pm-row is-<?php echo esc_attr( $b ); ?>" id="t-<?php echo esc_attr( $t['id'] ); ?>" data-bucket="<?php echo esc_attr( $b ); ?>" data-who="<?php echo esc_attr( $t['assignee'] ); ?>" data-sec="<?php echo esc_attr( $t['section'] ?: 'none' ); ?>">
 	<summary>
 		<span class="sap-chip <?php echo esc_attr( $sl[1] ); ?>"><?php echo esc_html( $sl[0] ); ?></span>
 		<b><?php echo esc_html( $t['title'] ); ?></b>
+		<?php $rsecs = sap_sections( sap_project( $t['project_id'] ) ); ?>
+		<?php if ( isset( $rsecs[ $t['section'] ] ) ) : ?><span class="sap-chip is-sec" style="--c:<?php echo esc_attr( $rsecs[ $t['section'] ]['color'] ); ?>"><?php echo esc_html( $rsecs[ $t['section'] ]['name'] ); ?></span><?php endif; ?>
 		<?php if ( sap_nudge_open( $t ) ) : ?><span class="sap-chip is-warn">📣 منتظر پاسخ</span><?php endif; ?>
 		<?php if ( $fresh ) : ?><span class="sap-chip is-good" title="امروز گزارش روزانه ثبت شده">🗒️ گزارش امروز</span><?php elseif ( $ps['count'] ) : ?><span class="sap-chip is-soft">🗒️ <?php echo esc_html( sap_num( $ps['count'] ) ); ?></span><?php endif; ?>
 		<?php if ( '' !== $t['repeat_every'] ) : ?><span class="sap-chip is-rec">🔁 <?php echo esc_html( sap_repeat_options()[ $t['repeat_every'] ] ?? '' ); ?></span><?php endif; ?>

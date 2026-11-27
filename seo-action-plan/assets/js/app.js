@@ -3784,4 +3784,173 @@
 			send({ do: 'delete', key: li.getAttribute('data-key') }, function () { location.reload(); });
 		});
 	})();
+	/* ---- New task forms: similar tasks of the project while typing (no task twice) ---- */
+	(function () {
+		var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+		document.querySelectorAll('[data-sap-dupcheck]').forEach(function (f) {
+			var title = f.querySelector('input[name="title"]');
+			var box = f.querySelector('[data-sap-dup]');
+			if (!title || !box) { return; }
+			var timer = null;
+			var seq = 0;
+			var same = false;
+			var project = function () { var s = f.querySelector('select[name="project_id"]'); return s ? s.value : f.getAttribute('data-project'); };
+			var check = function () {
+				var v = title.value.trim();
+				var my = ++seq;
+				if (v.length < 6 || !project()) { box.hidden = true; same = false; return; }
+				api('tasks/similar?project=' + encodeURIComponent(project()) + '&title=' + encodeURIComponent(v)).then(function (r) {
+					if (my !== seq) { return; }
+					var items = r.items || [];
+					same = items.some(function (x) { return x.same && x.status !== 'done'; });
+					if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+					box.className = 'sap-dup' + (same ? ' is-same' : '') + (box.classList.contains('is-wide') ? ' is-wide' : '');
+					box.innerHTML = '<b>' + (same ? 'این کار قبلاً ثبت شده است' : 'کارهای مشابه در این پروژه') + '</b><ul>' + items.map(function (x) {
+						return '<li class="is-' + esc(x.status) + '"><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><small>' + esc(x.label) + (x.assignee ? ' · ' + esc(x.assignee) : '') + (x.due ? ' · ' + esc(x.due) : '') + (x.period ? ' · ' + esc(x.period) : '') + '</small></li>';
+					}).join('') + '</ul>' + (same ? '<label class="sap-check"><input type="checkbox" name="dup_ok" value="1"> کار دیگری است؛ با این حال ثبت شود</label>' : '');
+					box.hidden = false;
+				}).catch(function () {});
+			};
+			title.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(check, 380); });
+			var ps = f.querySelector('select[name="project_id"]');
+			if (ps) { ps.addEventListener('change', check); }
+			f.addEventListener('submit', function (ev) {
+				var ok = f.querySelector('input[name="dup_ok"]');
+				if (same && !(ok && ok.checked)) {
+					ev.preventDefault();
+					ev.stopImmediatePropagation();
+					toast('این کار قبلاً ثبت شده؛ اگر کار دیگری است، تیک «با این حال ثبت شود» را بزنید.', true);
+					box.scrollIntoView({ block: 'center' });
+				}
+			}, true);
+		});
+		// Project manager form: the section list follows the chosen project.
+		document.querySelectorAll('[data-sap-secmap]').forEach(function (f) {
+			var map = JSON.parse(f.getAttribute('data-sap-secmap') || '{}');
+			var ps = f.querySelector('select[name="project_id"]');
+			var field = f.querySelector('[data-sap-secfield]');
+			if (!ps || !field) { return; }
+			var sel = field.querySelector('select');
+			var fill = function () {
+				var list = map[ps.value] || [];
+				sel.innerHTML = '<option value="">— بدون بخش —</option>' + list.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'; }).join('');
+				field.hidden = !list.length;
+			};
+			ps.addEventListener('change', fill);
+			fill();
+		});
+	})();
+
+	/* ---- Sections graph: pick a section on the graph or the chips; lanes follow ---- */
+	document.querySelectorAll('[data-sap-graph]').forEach(function (g) {
+		var pick = function (k) {
+			g.querySelectorAll('[data-sap-g-pick]').forEach(function (b) { var on = b.getAttribute('data-sap-g-pick') === k; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+			g.querySelectorAll('.sap-g-node, .sap-g-edge').forEach(function (n) { n.classList.toggle('is-dim', !!k && n.getAttribute('data-sec') !== k); });
+			g.querySelectorAll('.sap-g-lane li').forEach(function (li) { li.hidden = !!k && li.getAttribute('data-sec') !== k; });
+			g.querySelectorAll('.sap-g-lane').forEach(function (l) { l.classList.toggle('is-empty', !l.querySelector('li:not([hidden])')); });
+		};
+		g.addEventListener('click', function (ev) {
+			var b = ev.target.closest('[data-sap-g-pick]');
+			if (b) { pick(b.getAttribute('data-sap-g-pick')); return; }
+			if (ev.target.closest('.sap-g-dot')) { return; }
+			var n = ev.target.closest('.sap-g-node');
+			if (n) { var k = n.getAttribute('data-sec'); pick(n.classList.contains('is-on') ? '' : k); g.querySelectorAll('.sap-g-node').forEach(function (x) { x.classList.toggle('is-on', x === n && !x.classList.contains('is-on')); }); }
+		});
+		g.addEventListener('keydown', function (ev) { var n = ev.target.closest('.sap-g-node'); if (n && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); n.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+		pick('');
+	});
+
+	/* ---- «ذهنت را خالی کن»: private notebook, autosave, AI reading, checklist ---- */
+	(function () {
+		var root = document.querySelector('[data-sap-mind]');
+		if (!root) { return; }
+		var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+		var data = JSON.parse((root.querySelector('[data-sap-mind-data]') || {}).textContent || '{"notes":[]}');
+		var notes = data.notes || [];
+		var when = data.when || {};
+		var cur = notes[0] || null;
+		var ta = root.querySelector('[data-sap-mind-text]');
+		var read = root.querySelector('[data-sap-mind-read]');
+		var stateEl = root.querySelector('[data-sap-mind-state]');
+		var whenEl = root.querySelector('[data-sap-mind-when]');
+		var canTask = root.getAttribute('data-can-task') === '1';
+		var tpl = root.querySelector('[data-sap-mind-projects]');
+		var timer = null;
+		var saving = null;
+		var setState = function (t) { stateEl.textContent = t; };
+		var render = function () {
+			var r = cur && cur.result;
+			if (!r) {
+				read.innerHTML = '<div class="sap-mind-empty"><b>اینجا ذهنت مرتب می‌شود</b><p>بنویس و «مرتبش کن» را بزن: کارهایی که باید انجام شوند چک‌لیست می‌شوند، و می‌بینی ذهنت درگیر چیست، چالش اصلی چیست و از کجا شروع کنی.</p></div>';
+				return;
+			}
+			var groups = { now: [], soon: [], later: [] };
+			(r.checklist || []).forEach(function (c, i) { (groups[c.when] || groups.soon).push([c, i]); });
+			var check = Object.keys(groups).filter(function (k) { return groups[k].length; }).map(function (k) {
+				return '<div class="sap-mind-g is-' + k + '"><h5>' + esc(when[k] || k) + '</h5><ul>' + groups[k].map(function (p) {
+					var c = p[0];
+					return '<li class="' + (c.d ? 'is-done' : '') + '"><label><input type="checkbox" data-sap-mind-tick="' + p[1] + '"' + (c.d ? ' checked' : '') + '><span>' + esc(c.t) + '</span></label>' + (c.task ? '<em class="sap-mind-made">✓ در کارها</em>' : (canTask && tpl ? '<button type="button" class="sap-linkbtn" data-sap-mind-mk="' + p[1] + '">به کار تبدیل کن</button>' : '')) + '</li>';
+				}).join('') + '</ul></div>';
+			}).join('');
+			read.innerHTML =
+				(r.busy && r.busy.length ? '<section class="sap-mind-busy"><h4>ذهنت درگیر این‌هاست</h4><ul>' + r.busy.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></section>' : '') +
+				(r.challenge ? '<section class="sap-mind-ch"><h4>چالش اصلی</h4><p>' + esc(r.challenge) + '</p></section>' : '') +
+				(r.start && r.start.length ? '<section class="sap-mind-start"><h4>از اینجا شروع کن</h4><ol>' + r.start.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' + (r.advice ? '<p>' + esc(r.advice) + '</p>' : '') + '</section>' : (r.advice ? '<section class="sap-mind-start"><h4>بهتر است</h4><p>' + esc(r.advice) + '</p></section>' : '')) +
+				(check ? '<section class="sap-mind-check"><h4>کارهایی که باید انجام شوند</h4>' + check + '</section>' : '<section class="sap-mind-check"><h4>کارها</h4><p class="sap-muted">در این یادداشت کار مشخصی برای انجام دادن نبود.</p></section>');
+		};
+		var put = function (n) {
+			cur = n;
+			var i = notes.findIndex(function (x) { return x.id === n.id; });
+			if (i === -1) { notes.unshift(n); } else { notes[i] = n; }
+		};
+		var save = function () {
+			var text = ta.value;
+			setState('در حال ذخیره…');
+			saving = post('mind', { do: 'save', id: cur ? cur.id : '', text: text }).then(function (r) { put(Object.assign({}, cur || {}, r.note, { result: cur && cur.id === r.note.id ? cur.result : r.note.result })); setState('ذخیره شد'); saving = null; }).catch(function (e) { setState(''); toast(e.message, true); saving = null; });
+			return saving;
+		};
+		ta.addEventListener('input', function () { clearTimeout(timer); setState(''); timer = setTimeout(save, 1200); });
+		root.addEventListener('click', function (ev) {
+			var an = ev.target.closest('[data-sap-mind-analyze]');
+			if (an) {
+				clearTimeout(timer);
+				busy(an, 'در حال خواندن یادداشت…');
+				read.innerHTML = '<p class="sap-typing"><i></i><i></i><i></i> ذهنت را مرتب می‌کنم…</p>';
+				post('mind', { do: 'analyze', id: cur ? cur.id : '', text: ta.value }).then(function (r) { put(r.note); render(); idle(an); setState('ذخیره شد'); }).catch(function (e) { idle(an); render(); toast(e.message, true); });
+				return;
+			}
+			if (ev.target.closest('[data-sap-mind-new]')) {
+				clearTimeout(timer);
+				cur = null; ta.value = ''; whenEl.textContent = 'یادداشت تازه'; setState(''); render(); ta.focus();
+				return;
+			}
+			var op = ev.target.closest('[data-sap-mind-open]');
+			if (op) {
+				var n = notes.find(function (x) { return x.id === op.getAttribute('data-sap-mind-open'); });
+				if (n) { cur = n; ta.value = n.text; whenEl.textContent = 'یادداشت ' + (n.at || '').slice(0, 10); render(); ta.focus(); }
+				return;
+			}
+			var mk = ev.target.closest('[data-sap-mind-mk]');
+			if (mk && tpl) {
+				var li = mk.closest('li');
+				if (li.querySelector('select')) { return; }
+				var wrap = document.createElement('span');
+				wrap.className = 'sap-mind-mkf';
+				wrap.innerHTML = '<select aria-label="پروژه">' + tpl.innerHTML + '</select><button type="button" class="sap-btn is-small is-primary">ثبت</button>';
+				mk.replaceWith(wrap);
+				wrap.querySelector('button').addEventListener('click', function () {
+					var b = this;
+					busy(b, '…');
+					post('mind', { do: 'task', id: cur.id, i: mk.getAttribute('data-sap-mind-mk'), project: wrap.querySelector('select').value }).then(function (r) { put(r.note); render(); toast(r.msg); }).catch(function (e) { idle(b); toast(e.message, true); });
+				});
+			}
+		});
+		root.addEventListener('change', function (ev) {
+			var tk = ev.target.closest('[data-sap-mind-tick]');
+			if (!tk || !cur) { return; }
+			tk.closest('li').classList.toggle('is-done', tk.checked);
+			post('mind', { do: 'tick', id: cur.id, i: tk.getAttribute('data-sap-mind-tick') }).then(function (r) { put(r.note); }).catch(function (e) { toast(e.message, true); tk.checked = !tk.checked; });
+		});
+		render();
+	})();
 })();

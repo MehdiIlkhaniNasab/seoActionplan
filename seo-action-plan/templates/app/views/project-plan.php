@@ -250,11 +250,12 @@ endif;
 <?php $new_due = isset( $_GET['new_due'] ) ? (string) sap_parse_date( sanitize_text_field( wp_unslash( $_GET['new_due'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification ?>
 <details class="sap-panel sap-capture" id="capture" <?php echo '' !== $new_due ? 'open' : ''; ?>>
 	<summary><?php echo sap_icon( 'plus' ); // phpcs:ignore ?>ثبت کار جدید (Capture)</summary>
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-project="<?php echo esc_attr( $pid ); ?>">
 		<?php sap_form_fields( 'sap_task_save', array( 'project_id' => $pid, '_return' => $here ) ); ?>
 		<input type="hidden" name="project_id_brief" value="<?php echo esc_attr( $pid ); ?>" data-sap-brief-project>
 		<div class="sap-grid-3">
-			<label class="is-wide">عنوان کار<input type="text" name="title" required placeholder="مثلاً: کیورد ریسرچ زیرکلاستر اسکوتر برقی بچگانه"></label>
+			<label class="is-wide">عنوان کار<input type="text" name="title" required autocomplete="off" placeholder="مثلاً: کیورد ریسرچ زیرکلاستر اسکوتر برقی بچگانه"></label>
+			<div class="sap-dup is-wide" data-sap-dup hidden aria-live="polite"></div>
 			<?php if ( $secs ) : ?><label>بخش پروژه<select name="section"><option value="">— بدون بخش —</option><?php foreach ( $secs as $k => $sv ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $k, $sec ); ?>><?php echo esc_html( $sv['name'] ); ?></option><?php endforeach; ?></select></label><?php endif; ?>
 			<label>حوزه<select name="context"><?php foreach ( sap_contexts() as $k => $label ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 			<label>وضعیت<select name="status"><?php foreach ( sap_task_statuses() as $k => $label ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $k, 'next' ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
