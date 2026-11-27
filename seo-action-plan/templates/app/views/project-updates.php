@@ -45,7 +45,8 @@ foreach ( sap_updates( $pid, array( 'period' => $period ) ) as $u ) {
 // Pages handled recently (open update in any month, updated in the last 90 days,
 // or title / content changed on the site in the last 60 days) are not suggested
 // again; they are listed apart so you can see why.
-sap_update_reconcile( $pid );
+sap_plan_roll_maybe( $project );
+sap_update_reconcile_maybe( $pid );
 $handled = sap_cplan_handled( $pid );
 $resting = array();
 foreach ( $list as $k => $x ) {

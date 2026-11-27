@@ -64,6 +64,12 @@ function sap_mind_save( $id, $text ) {
 	$text = trim( sanitize_textarea_field( (string) $text ) );
 	$all  = sap_mind_all();
 	$i    = '' !== (string) $id ? sap_mind_find( $all, $id ) : null;
+	// A second «new note» seconds after the first (an autosave and «مرتبش کن» racing):
+	// the same note, not a twin.
+	if ( null === $i && '' === (string) $id && isset( $all[0] ) && strtotime( (string) $all[0]['at'] ) > strtotime( sap_now() ) - 15
+		&& ( '' === $all[0]['text'] || 0 === mb_strpos( $text, $all[0]['text'] ) || 0 === mb_strpos( $all[0]['text'], $text ) ) ) {
+		$i = 0;
+	}
 	if ( null === $i ) {
 		$note = array( 'id' => substr( md5( uniqid( '', true ) ), 0, 10 ), 'text' => $text, 'at' => sap_now(), 'result' => null );
 		array_unshift( $all, $note );

@@ -284,10 +284,13 @@ function sap_page_plan_commit( $project, $url, $ids, $period ) {
 	}
 	$cal = '';
 	if ( $content ) {
-		$upd = sap_update_plan( $project, $b['url'], $period, array( 'reason' => sap_page_brief_text( $b, $findings ), 'source' => 'audit' ) );
-		if ( $upd ) {
-			sap_update_save( array( 'task_id' => $task_id ), $upd );
-			$cal = sap_calendar_sync_sheet( sap_project( $pid ) );
+		$r   = sap_update_plan_ex( $project, $b['url'], $period, array( 'reason' => sap_page_brief_text( $b, $findings ), 'source' => 'audit' ) );
+		$own = $r['update'] && $r['update']['task_id'] ? sap_task( $r['update']['task_id'] ) : null;
+		if ( $r['id'] && ( ! $own || 'dropped' === $own['status'] ) ) {
+			sap_update_save( array( 'task_id' => $task_id ), $r['id'] ); // Never takes the update away from a task already working on it.
+		}
+		if ( $r['id'] ) {
+			$cal = ( 'new' !== $r['state'] ? ' (' . sap_update_plan_note( $r, $period ) . ')' : '' ) . sap_calendar_sync_sheet( sap_project( $pid ) );
 		}
 	}
 	return array( 'task_id' => $task_id, 'calendar' => $content, 'msg' => sprintf( '«%s» با %s اقدام به اکشن پلن %s اضافه شد%s', $b['title'], sap_num( count( $findings ) ), sap_period_label( $period ), $content ? ' و در تقویم محتوا (آپدیت) ثبت شد' . $cal : '' ) );
@@ -363,7 +366,7 @@ function sap_finding_seo_apply( $f, $do = 'publish' ) {
 		'notes'      => sap_finding_notes( $f ),
 		'context'    => 'onpage',
 		'status'     => 'next',
-		'period'     => sap_period_current(),
+		'period'     => sap_period_current( $project['id'] ),
 		'effort'     => 0.25,
 		'score'      => $f['score'],
 		'url'        => $ch['url'],

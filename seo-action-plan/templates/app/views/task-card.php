@@ -48,7 +48,7 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 				<span class="sap-chip is-sec" style="--c:<?php echo esc_attr( $secs_c[ $t['section'] ]['color'] ); ?>"><?php echo esc_html( $secs_c[ $t['section'] ]['name'] ); ?></span>
 			<?php endif; ?>
 			<?php $carried = sap_task_carried_from( $t ); ?>
-			<?php if ( '' !== $carried ) : ?><span class="sap-chip is-warn" title="کار ناتمام ماه قبل؛ ددلاین تازه بگذارید">↪ از <?php echo esc_html( $carried ); ?></span><?php endif; ?>
+			<?php if ( '' !== $carried ) : ?><span class="sap-chip is-warn" title="کار ناتمام ماه قبل؛ ددلاین تازه بگذارید. در این ماه دیده می‌شود ولی جزو تعهد این ماه حساب نمی‌شود">↪ از <?php echo esc_html( $carried ); ?></span><?php endif; ?>
 			<?php echo sap_context_chip( $t['context'] ); // phpcs:ignore ?>
 			<?php if ( $t['due_date'] ) : ?>
 				<span class="sap-due <?php echo esc_attr( $due_cls ); ?>"><?php echo sap_icon( 'clock', 12 ); // phpcs:ignore ?><?php echo esc_html( $overdue ? sap_num( sap_days_late( $t['due_date'] ) ) . ' روز تأخیر' : ( $t['due_date'] === $today ? 'امروز' : sap_jdate( $t['due_date'], 'day' ) ) ); ?></span>

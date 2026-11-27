@@ -21,7 +21,7 @@
 						throw new Error('پاسخ نامعتبر از سرور (HTTP ' + r.status + '): ' + (plain || 'خالی'));
 					}
 				}
-				if (!r.ok) { var err = new Error((j && j.message) || ('HTTP ' + r.status)); err.status = r.status; err.code = j && j.code; throw err; }
+				if (!r.ok) { var err = new Error((j && j.message) || ('HTTP ' + r.status)); err.status = r.status; err.code = j && j.code; err.data = (j && j.data) || {}; throw err; }
 				return j;
 			});
 		});
@@ -3298,8 +3298,32 @@
 				var d = { kind: kind };
 				Array.prototype.forEach.call(f.elements, function (el) { if (el.name) { d[el.name] = el.value; } });
 				var b = f.querySelector('[type=submit]');
-				busy(b, 'در حال ثبت…');
-				post('cplan/' + pid + '/commit', d).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 1100); }).catch(function (e) { toast(e.message, true); idle(b); });
+				var send = function (move) {
+					var old = f.querySelector('.sap-slot-move');
+					if (old) { old.remove(); }
+					d.move = move ? 1 : 0;
+					busy(b, move ? 'در حال انتقال…' : 'در حال ثبت…');
+					post('cplan/' + pid + '/commit', d).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 1100); }).catch(function (e) {
+						idle(b);
+						if (e.code !== 'sap_upd_open' || !e.data.move) { toast(e.message, true); return; }
+						// The page already has an open update (in another month, or without a task): offer that one instead of a second.
+						var box = document.createElement('div');
+						box.className = 'sap-slot-move';
+						box.setAttribute('role', 'alert');
+						var p = document.createElement('p');
+						p.textContent = e.message;
+						var mv = document.createElement('button');
+						mv.type = 'button';
+						mv.className = 'sap-btn is-primary is-small';
+						mv.textContent = e.data.move;
+						mv.addEventListener('click', function () { send(true); });
+						box.appendChild(p);
+						box.appendChild(mv);
+						f.querySelector('.sap-slot-foot').before(box);
+						mv.focus();
+					});
+				};
+				send(false);
 			});
 		});
 	})();
@@ -3903,10 +3927,32 @@
 			var i = notes.findIndex(function (x) { return x.id === n.id; });
 			if (i === -1) { notes.unshift(n); } else { notes[i] = n; }
 		};
+		var histEl = root.querySelector('[data-sap-mind-hist]');
+		var renderHist = function () {
+			// Earlier notes, refreshed in place (a new note shows here without a reload).
+			if (!histEl) { return; }
+			var rest = notes.filter(function (x) { return !cur || x.id !== cur.id; });
+			histEl.hidden = !rest.length;
+			histEl.querySelector('summary').textContent = 'یادداشت‌های قبلی (' + rest.length.toLocaleString('fa-IR') + ')';
+			histEl.querySelector('ul').innerHTML = rest.map(function (n) {
+				var d = n.at ? new Date(n.at.replace(' ', 'T')).toLocaleDateString('fa-IR', { day: 'numeric', month: 'short' }) : '';
+				var t = String(n.text || '').replace(/\s+/g, ' ');
+				return '<li><button type="button" data-sap-mind-open="' + esc(n.id) + '"><b>' + esc(d) + '</b><span>' + esc(t.length > 70 ? t.slice(0, 70) + '…' : t) + '</span></button></li>';
+			}).join('');
+		};
+		// One request at a time: a save of a new note must finish (and give its id) before
+		// the next save or «مرتبش کن», or two notes would be made.
+		var queue = Promise.resolve();
 		var save = function () {
-			var text = ta.value;
 			setState('در حال ذخیره…');
-			saving = post('mind', { do: 'save', id: cur ? cur.id : '', text: text }).then(function (r) { put(Object.assign({}, cur || {}, r.note, { result: cur && cur.id === r.note.id ? cur.result : r.note.result })); setState('ذخیره شد'); saving = null; }).catch(function (e) { setState(''); toast(e.message, true); saving = null; });
+			saving = queue = queue.then(function () {
+				return post('mind', { do: 'save', id: cur ? cur.id : '', text: ta.value }).then(function (r) {
+					put(Object.assign({}, cur || {}, r.note, { result: cur && cur.id === r.note.id ? cur.result : r.note.result }));
+					setState('ذخیره شد');
+					renderHist();
+				}).catch(function (e) { setState(''); toast(e.message, true); });
+			});
+			queue.then(function () { if (saving === queue) { saving = null; } });
 			return saving;
 		};
 		ta.addEventListener('input', function () { clearTimeout(timer); setState(''); timer = setTimeout(save, 1200); });
@@ -3916,18 +3962,20 @@
 				clearTimeout(timer);
 				busy(an, 'در حال خواندن یادداشت…');
 				read.innerHTML = '<p class="sap-typing"><i></i><i></i><i></i> ذهنت را مرتب می‌کنم…</p>';
-				post('mind', { do: 'analyze', id: cur ? cur.id : '', text: ta.value }).then(function (r) { put(r.note); render(); idle(an); setState('ذخیره شد'); }).catch(function (e) { idle(an); render(); toast(e.message, true); });
+				queue = queue.then(function () {
+					return post('mind', { do: 'analyze', id: cur ? cur.id : '', text: ta.value }).then(function (r) { put(r.note); render(); renderHist(); idle(an); setState('ذخیره شد'); }).catch(function (e) { idle(an); render(); toast(e.message, true); });
+				});
 				return;
 			}
 			if (ev.target.closest('[data-sap-mind-new]')) {
 				clearTimeout(timer);
-				cur = null; ta.value = ''; whenEl.textContent = 'یادداشت تازه'; setState(''); render(); ta.focus();
+				cur = null; ta.value = ''; whenEl.textContent = 'یادداشت تازه'; setState(''); render(); renderHist(); ta.focus();
 				return;
 			}
 			var op = ev.target.closest('[data-sap-mind-open]');
 			if (op) {
 				var n = notes.find(function (x) { return x.id === op.getAttribute('data-sap-mind-open'); });
-				if (n) { cur = n; ta.value = n.text; whenEl.textContent = 'یادداشت ' + (n.at || '').slice(0, 10); render(); ta.focus(); }
+				if (n) { clearTimeout(timer); cur = n; ta.value = n.text; whenEl.textContent = 'یادداشت ' + (n.at ? new Date(n.at.replace(' ', 'T')).toLocaleDateString('fa-IR', { day: 'numeric', month: 'long' }) : ''); render(); renderHist(); ta.focus(); }
 				return;
 			}
 			var mk = ev.target.closest('[data-sap-mind-mk]');

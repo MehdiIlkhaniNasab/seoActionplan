@@ -201,6 +201,9 @@ add_action( 'sap_hourly', function () {
 		$cur = sap_period_current( $p['id'] );
 		sap_track_refresh( $p, $cur );
 		sap_track_refresh( $p, sap_period_shift( $cur, -1 ) );
+		// One older month a day in turn (2 to 6 months back), so the archive tab's
+		// «since publishing» numbers keep growing too.
+		sap_track_refresh( $p, sap_period_shift( $cur, -2 - ( (int) current_time( 'j' ) % 5 ) ) );
 	}
 } );
 

@@ -45,6 +45,7 @@ function sap_idea_hydrate( $row ) {
 	}
 	$row['my_view']      = (string) ( $row['my_view'] ?? '' );
 	$row['published_at'] = (string) ( $row['published_at'] ?? '' );
+	$row['carried_from'] = (string) ( $row['carried_from'] ?? '' );
 	return $row;
 }
 
@@ -87,7 +88,7 @@ function sap_idea_save( $data, $id = 0 ) {
 			$fields[ $k ] = (int) $data[ $k ];
 		}
 	}
-	foreach ( array( 'keyword' => 190, 'title' => 250, 'intent' => 20, 'cluster' => 190, 'priority' => 10, 'origin' => 10, 'status' => 20, 'period' => 7 ) as $k => $max ) {
+	foreach ( array( 'keyword' => 190, 'title' => 250, 'intent' => 20, 'cluster' => 190, 'priority' => 10, 'origin' => 10, 'status' => 20, 'period' => 7, 'carried_from' => 7 ) as $k => $max ) {
 		if ( isset( $data[ $k ] ) ) {
 			$fields[ $k ] = mb_substr( sanitize_text_field( (string) $data[ $k ] ), 0, $max );
 		}
@@ -118,7 +119,15 @@ function sap_idea_save( $data, $id = 0 ) {
 		}
 	}
 	if ( $id ) {
+		$prev  = isset( $fields['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id FROM ' . sap_table( 'ideas' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
+		$moved = $prev && (string) $prev->period !== $fields['period'];
+		if ( $moved && ! isset( $fields['carried_from'] ) ) {
+			$fields['carried_from'] = ''; // Moved on purpose: planned for that month, not carried.
+		}
 		$wpdb->update( sap_table( 'ideas' ), $fields, array( 'id' => (int) $id ) );
+		if ( $moved && '' !== $fields['period'] && (int) $prev->task_id ) {
+			sap_item_task_follow( (int) $prev->task_id, $fields['period'], $fields['carried_from'] ); // One month: the task moves with it.
+		}
 		return (int) $id;
 	}
 	$fields['created_at'] = sap_now();

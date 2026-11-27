@@ -67,6 +67,7 @@ $who = function ( $name, $label ) use ( $c, $users ) {
 					<b><?php echo esc_html( sap_num( $x['done'] ) ); ?><small> / <?php echo esc_html( sap_num( $x['target'] ?: $x['made'] ) ); ?></small></b>
 					<i style="--p:<?php echo esc_attr( $tgt ? round( 100 * $x['done'] / $tgt ) : 0 ); ?>%"></i>
 					<small><?php echo esc_html( in_array( $k, array( 'new', 'upd' ), true ) ? sprintf( '%s در برنامه (دستی یا خودکار)', sap_num( $x['made'] ) ) : sprintf( '%s کار ساخته شده', sap_num( $x['made'] ) ) ); ?></small>
+					<?php if ( ! empty( $x['carried'] ) ) : ?><small class="sap-carried-note" title="از ماه قبل منتقل شده؛ در این ماه دیده می‌شود ولی جزو تعهد این ماه حساب نمی‌شود">+<?php echo esc_html( sap_num( $x['carried'] ) ); ?> منتقل‌شده از ماه قبل (خارج از تعهد)</small><?php endif; ?>
 				</div>
 			<?php endforeach; ?>
 		</div>

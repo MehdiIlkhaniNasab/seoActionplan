@@ -54,6 +54,9 @@ $show_project = $show_project ?? true;
 		<?php endif; ?>
 		<?php if ( '' !== $t['review_note'] ) : ?><p class="sap-tnote"><b>🔁 بازخورد:</b> <?php echo esc_html( $t['review_note'] ); ?></p><?php endif; ?>
 		<?php if ( '' !== trim( $t['notes'] ) ) : ?><details class="sap-desk-brief"><summary>شرح کار</summary><div class="sap-notes"><?php echo sap_rich_text( $t['notes'], sap_task_site_base( $t ) ); // phpcs:ignore ?></div></details><?php endif; ?>
+		<?php if ( sap_can() || (int) $t['created_by'] === get_current_user_id() || (int) $t['assignee'] === get_current_user_id() ) : ?>
+			<?php sap_view( 'comments', array( 'type' => 'task', 'object_id' => $t['id'], 'project_id' => $t['project_id'] ) ); ?>
+		<?php endif; ?>
 		<?php if ( 'review' === $t['status'] && sap_can_review( $t ) ) : ?>
 			<div class="sap-tactions is-review" data-sap-desk-card>
 				<form class="sap-desk-fb" data-sap-desk-feedback hidden><textarea name="note" rows="3" placeholder="چه چیزی باید اصلاح یا اضافه شود؟ (برای مسئول ایمیل و اعلان می‌شود)"></textarea></form>

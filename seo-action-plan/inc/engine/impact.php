@@ -72,16 +72,63 @@ function sap_impact_actions( $project, $days = 200 ) {
  * @return array|WP_Error {clicks, impressions, position, days}
  */
 function sap_impact_window( $project, $url, $kw, $start, $end ) {
-	$filters = array( array( 'dimension' => 'page', 'operator' => 'equals', 'expression' => $url ) );
-	if ( '' !== $kw ) {
-		$filters[] = array( 'dimension' => 'query', 'operator' => 'equals', 'expression' => $kw );
+	// Search Console matches the page exactly as Google stores it (percent-encoded path,
+	// the site's own trailing slash). A link typed in Persian or without its slash would
+	// read as «no impressions»: the stored form is tried first, then the others, and the
+	// form that answers is remembered for the page.
+	$key   = sap_norm_url( $url );
+	$known = get_option( 'sap_gsc_forms_' . (int) $project['id'], array() );
+	$known = is_array( $known ) ? $known : array();
+	$forms = sap_gsc_page_forms( $url );
+	if ( isset( $known[ $key ] ) ) {
+		array_unshift( $forms, $known[ $key ] );
+		$forms = array_values( array_unique( $forms ) );
 	}
-	$rows = sap_gsc_query( $project['gsc_property'], $start, $end, array(), 1, array( 'dimensionFilterGroups' => array( array( 'filters' => $filters ) ) ) );
-	if ( is_wp_error( $rows ) ) {
-		return $rows;
+	$r = null;
+	foreach ( $forms as $i => $form ) {
+		$filters = array( array( 'dimension' => 'page', 'operator' => 'equals', 'expression' => $form ) );
+		if ( '' !== $kw ) {
+			$filters[] = array( 'dimension' => 'query', 'operator' => 'equals', 'expression' => $kw );
+		}
+		$rows = sap_gsc_query( $project['gsc_property'], $start, $end, array(), 1, array( 'dimensionFilterGroups' => array( array( 'filters' => $filters ) ) ) );
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		if ( ! empty( $rows[0]['impressions'] ) ) {
+			$r = $rows[0];
+			if ( ( $known[ $key ] ?? '' ) !== $form && '' === $kw ) {
+				$known[ $key ] = $form;
+				update_option( 'sap_gsc_forms_' . (int) $project['id'], array_slice( $known, -500, null, true ), false );
+			}
+			break;
+		}
+		if ( isset( $known[ $key ] ) && 0 === $i ) {
+			break; // The page answered in this form before: no data now is real.
+		}
 	}
-	$r = $rows[0] ?? array( 'clicks' => 0, 'impressions' => 0, 'position' => 0 );
+	$r = $r ?: array( 'clicks' => 0, 'impressions' => 0, 'position' => 0 );
 	return array( 'clicks' => (int) $r['clicks'], 'impressions' => (int) $r['impressions'], 'position' => $r['impressions'] ? round( (float) $r['position'], 1 ) : null, 'days' => max( 1, (int) round( ( strtotime( $end ) - strtotime( $start ) ) / DAY_IN_SECONDS ) + 1 ) );
+}
+
+/**
+ * Forms of a page address Search Console may store: percent-encoded path as given,
+ * the same with the other trailing-slash choice, and the address as typed.
+ *
+ * @return string[]
+ */
+function sap_gsc_page_forms( $url ) {
+	$url = trim( (string) $url );
+	$p   = wp_parse_url( rawurldecode( $url ) );
+	if ( empty( $p['host'] ) ) {
+		return array( $url );
+	}
+	$path  = (string) ( $p['path'] ?? '/' );
+	$enc   = implode( '/', array_map( 'rawurlencode', explode( '/', $path ) ) );
+	$base  = ( $p['scheme'] ?? 'https' ) . '://' . $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' );
+	$q     = isset( $p['query'] ) ? '?' . $p['query'] : '';
+	$alt   = '/' === substr( $enc, -1 ) ? rtrim( $enc, '/' ) : $enc . '/';
+	$forms = array( $base . $enc . $q, $base . ( '' === $alt ? '/' : $alt ) . $q, $url );
+	return array_values( array_unique( $forms ) );
 }
 
 /**

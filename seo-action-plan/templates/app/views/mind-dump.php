@@ -43,16 +43,14 @@ $payload = array_map( function ( $n ) {
 				<button type="button" class="sap-btn is-primary" data-sap-mind-analyze <?php disabled( ! sap_ai_connected() ); ?>><?php echo sap_icon( 'spark', 15 ); // phpcs:ignore ?>مرتبش کن</button>
 				<small class="sap-muted"><?php echo sap_ai_connected() ? 'خودکار ذخیره می‌شود. «مرتبش کن» چک‌لیست کارها و یک تحلیل کوتاه می‌سازد.' : 'خودکار ذخیره می‌شود. برای تحلیل، هوش مصنوعی را در تنظیمات وصل کنید.'; ?></small>
 			</div>
-			<?php if ( count( $notes ) > 1 ) : ?>
-				<details class="sap-mind-history">
-					<summary>یادداشت‌های قبلی (<?php echo esc_html( sap_num( count( $notes ) - 1 ) ); ?>)</summary>
+				<details class="sap-mind-history" data-sap-mind-hist <?php echo count( $notes ) > 1 ? '' : 'hidden'; ?>>
+					<summary>یادداشت‌های قبلی (<?php echo esc_html( sap_num( max( 0, count( $notes ) - 1 ) ) ); ?>)</summary>
 					<ul>
 						<?php foreach ( array_slice( $notes, 1 ) as $n ) : ?>
 							<li><button type="button" data-sap-mind-open="<?php echo esc_attr( $n['id'] ); ?>"><b><?php echo esc_html( sap_jdate( substr( $n['at'], 0, 10 ), 'short' ) ); ?></b><span><?php echo esc_html( mb_strimwidth( preg_replace( '/\s+/u', ' ', $n['text'] ), 0, 70, '…' ) ); ?></span></button></li>
 						<?php endforeach; ?>
 					</ul>
 				</details>
-			<?php endif; ?>
 		</div>
 		<div class="sap-mind-read" data-sap-mind-read aria-live="polite"></div>
 	</div>

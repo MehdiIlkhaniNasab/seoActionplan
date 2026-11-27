@@ -41,6 +41,7 @@ function sap_update_hydrate( $row ) {
 	$row['reason']    = (string) $row['reason'];
 	$row['my_view']   = (string) ( $row['my_view'] ?? '' );
 	$row['source_note'] = (string) ( $row['source_note'] ?? '' );
+	$row['carried_from'] = (string) ( $row['carried_from'] ?? '' );
 	foreach ( array( 'rank_before', 'kw_pos_before' ) as $k ) {
 		$row[ $k ] = isset( $row[ $k ] ) && null !== $row[ $k ] ? (float) $row[ $k ] : null;
 	}
@@ -87,7 +88,7 @@ function sap_update_save( $data, $id = 0 ) {
 			$f[ $k ] = (int) $data[ $k ];
 		}
 	}
-	foreach ( array( 'title' => 250, 'content_type' => 20, 'keyword' => 190, 'priority' => 10, 'period' => 7, 'source' => 20 ) as $k => $max ) {
+	foreach ( array( 'title' => 250, 'content_type' => 20, 'keyword' => 190, 'priority' => 10, 'period' => 7, 'carried_from' => 7, 'source' => 20 ) as $k => $max ) {
 		if ( isset( $data[ $k ] ) ) {
 			$f[ $k ] = mb_substr( sanitize_text_field( (string) $data[ $k ] ), 0, $max );
 		}
@@ -129,7 +130,15 @@ function sap_update_save( $data, $id = 0 ) {
 		}
 	}
 	if ( $id ) {
+		$prev  = isset( $f['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id FROM ' . sap_table( 'updates' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
+		$moved = $prev && (string) $prev->period !== $f['period'];
+		if ( $moved && ! isset( $f['carried_from'] ) ) {
+			$f['carried_from'] = ''; // Moved on purpose: planned for that month, not carried.
+		}
 		$wpdb->update( sap_table( 'updates' ), $f, array( 'id' => (int) $id ) );
+		if ( $moved && (int) $prev->task_id ) {
+			sap_item_task_follow( (int) $prev->task_id, $f['period'], $f['carried_from'] ); // One month: the task moves with it.
+		}
 		return (int) $id;
 	}
 	$f['created_at'] = sap_now();
@@ -221,9 +230,25 @@ function sap_update_baseline( $project, $url, $keyword = '' ) {
  * @return int Update id.
  */
 function sap_update_plan( $project, $url, $period, $args = array() ) {
+	return sap_update_plan_ex( $project, $url, $period, $args )['id'];
+}
+
+/**
+ * Plan a page for update, saying what happened: «new» (a row was made), «moved»
+ * (its open update sat in another month and moved here, with its task and its
+ * plan kept — never a second row, never a plan silently overwritten) or
+ * «exists» (already open in this month).
+ *
+ * @return array {id, state, from}
+ */
+function sap_update_plan_ex( $project, $url, $period, $args = array() ) {
 	$open = sap_update_open_for( $project['id'], $url );
 	if ( $open ) {
-		return $open['id'];
+		if ( $open['period'] === $period || false === ( $args['move'] ?? true ) ) {
+			return array( 'id' => $open['id'], 'state' => 'exists', 'from' => $open['period'], 'update' => $open );
+		}
+		sap_update_save( array( 'period' => $period ), $open['id'] );
+		return array( 'id' => $open['id'], 'state' => 'moved', 'from' => $open['period'], 'update' => $open );
 	}
 	$k  = sap_norm_url( $url );
 	$m  = sap_keymap( $project['id'] )[ $k ] ?? null;
@@ -248,7 +273,20 @@ function sap_update_plan( $project, $url, $period, $args = array() ) {
 	if ( $id ) {
 		sap_update_save( sap_update_baseline( $project, $it ? $it['url'] : $url, $kw ), $id );
 	}
-	return $id;
+	return array( 'id' => $id, 'state' => 'new', 'from' => '', 'update' => null );
+}
+
+/**
+ * What planning a page did, in words ('' for a new row).
+ */
+function sap_update_plan_note( $r, $period ) {
+	if ( 'moved' === $r['state'] ) {
+		return sprintf( '«%s» آپدیت باز در %s داشت؛ همان آپدیت%s به %s منتقل شد و برنامه قبلی‌اش حفظ شد', $r['update']['title'], sap_period_label( $r['from'] ), $r['update']['task_id'] ? ' با کارش' : '', sap_period_label( $period ) );
+	}
+	if ( 'exists' === $r['state'] ) {
+		return sprintf( '«%s» از قبل در آپدیت‌های %s هست', $r['update']['title'], sap_period_label( $r['from'] ) );
+	}
+	return '';
 }
 
 /**

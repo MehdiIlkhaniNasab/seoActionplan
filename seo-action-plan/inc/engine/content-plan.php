@@ -34,10 +34,29 @@ defined( 'ABSPATH' ) || exit;
  */
 function sap_cplan_upd_slots( $project, $period ) {
 	$c     = sap_commit( $project );
-	$items = array_values( array_filter( sap_updates( $project['id'], array( 'period' => $period ) ), function ( $u ) {
+	$all   = array_values( array_filter( sap_updates( $project['id'], array( 'period' => $period ) ), function ( $u ) {
 		return 'cancelled' !== $u['status'];
 	} ) );
-	return array( 'target' => $c['content_upd'], 'items' => $items, 'empty' => max( 0, $c['content_upd'] - count( $items ) ) );
+	return sap_cplan_slots_split( $c['content_upd'], $all );
+}
+
+/**
+ * Lines of a commitment: items planned for the month fill it; items carried
+ * from an earlier month are listed apart («از آبان») and leave the lines open.
+ *
+ * @return array {target, items[], carried[], empty}
+ */
+function sap_cplan_slots_split( $target, $all ) {
+	$items   = array();
+	$carried = array();
+	foreach ( $all as $x ) {
+		if ( '' !== (string) ( $x['carried_from'] ?? '' ) ) {
+			$carried[] = $x;
+		} else {
+			$items[] = $x;
+		}
+	}
+	return array( 'target' => $target, 'items' => $items, 'carried' => $carried, 'empty' => max( 0, $target - count( $items ) ) );
 }
 
 /**
@@ -47,8 +66,7 @@ function sap_cplan_upd_slots( $project, $period ) {
  */
 function sap_cplan_new_slots( $project, $period ) {
 	$c     = sap_commit( $project );
-	$items = sap_calendar_items( $project['id'], $period );
-	return array( 'target' => $c['content_new'], 'items' => $items, 'empty' => max( 0, $c['content_new'] - count( $items ) ) );
+	return sap_cplan_slots_split( $c['content_new'], sap_calendar_items( $project['id'], $period ) );
 }
 
 /**
@@ -255,8 +273,18 @@ function sap_cplan_commit_update( $project, $f ) {
 		return new WP_Error( 'sap_cplan', 'صفحه را از فهرست انتخاب کنید (یا آدرسش را وارد کنید).' );
 	}
 	$open = sap_update_open_for( $pid, $url );
-	if ( $open ) {
-		return new WP_Error( 'sap_cplan', sprintf( 'این صفحه همین حالا یک آپدیت باز در %s دارد («%s»)؛ همان را در تقویم کامل کنید.', sap_period_label( $open['period'] ), sap_update_statuses()[ $open['status'] ] ?? $open['status'] ) );
+	$live = $open && $open['task_id'] ? sap_task( $open['task_id'] ) : null;
+	$live = $live && 'dropped' !== $live['status'] ? $live : null;
+	if ( $open && empty( $f['move'] ) ) {
+		$st = sap_update_statuses()[ $open['status'] ] ?? $open['status'];
+		if ( $open['period'] === $period && $live ) {
+			return new WP_Error( 'sap_cplan', sprintf( 'این صفحه همین حالا در همین ماه یک آپدیت باز دارد («%s»)؛ همان را در تقویم کامل کنید.', $st ) );
+		}
+		$same = $open['period'] === $period;
+		$msg  = $same
+			? sprintf( 'این صفحه در %s یک آپدیت باز دارد که کاری برایش نیست («%s»). به‌جای آپدیت دوم، برای همان کار بسازید؛ دیدگاه و برنامه تازه‌تان رویش ثبت می‌شود.', sap_period_label( $open['period'] ), $st )
+			: sprintf( 'این صفحه یک آپدیت باز در %s دارد («%s»%s). به‌جای آپدیت دوم، همان را به %s منتقل کنید؛ دیدگاه و برنامه تازه‌تان رویش ثبت می‌شود%s.', sap_period_label( $open['period'] ), $st, $live ? '، با کارش' : '', sap_period_label( $period ), $live ? ' و کارش هم جابه‌جا می‌شود' : '' );
+		return new WP_Error( 'sap_upd_open', $msg, array( 'status' => 409, 'move' => $same ? 'ساخت کار برای همین آپدیت' : 'انتقال همین آپدیت به ' . sap_period_label( $period ) ) );
 	}
 	$kw   = trim( sanitize_text_field( (string) ( $f['keyword'] ?? '' ) ) );
 	$sec  = sap_list( (string) ( $f['secondary'] ?? '' ) );
@@ -268,7 +296,18 @@ function sap_cplan_commit_update( $project, $f ) {
 	}
 	$reason = trim( ( '' !== $goal ? 'هدف: ' . $goal . "\n\n" : '' ) . ( '' !== $plan ? "چه کار کنیم:\n" . $plan : "دیدگاه مدیر سئو:\n" . $view ) );
 	$brief  = array_filter( array( 'goal' => $goal, 'title' => trim( (string) ( $f['title'] ?? '' ) ), 'meta' => trim( (string) ( $f['meta'] ?? '' ) ) ), 'strlen' );
-	$id     = sap_update_plan( $project, $url, $period, array( 'reason' => $reason, 'my_view' => $view, 'keyword' => $kw, 'secondary' => $sec, 'brief' => $brief, 'source' => 'slot', 'priority' => 'high' ) );
+	if ( $open ) {
+		// The same update, moved to this month (its task goes with it) with the new plan.
+		$id = $open['id'];
+		sap_update_save( array( 'period' => $period, 'reason' => $reason, 'my_view' => $view, 'keyword' => '' !== $kw ? $kw : $open['keyword'], 'secondary' => $sec ? $sec : $open['secondary'], 'brief' => array_merge( (array) $open['brief'], $brief ), 'priority' => 'high' ), $id );
+		$slots = sap_cplan_upd_slots( $project, $period );
+		if ( $live ) {
+			sap_task_save( array( 'due_date' => sap_cplan_due( $project, $period, count( $slots['items'] ) - 1, max( count( $slots['items'] ), $slots['target'] ) ) ), $live['id'] );
+			return array( 'id' => $id, 'task_id' => $live['id'], 'msg' => sprintf( 'آپدیت «%s» با کارش از %s به %s منتقل شد', $open['title'], sap_period_label( $open['period'] ), sap_period_label( $period ) ) . sap_calendar_sync_sheet( sap_project( $pid ) ) );
+		}
+	} else {
+		$id = sap_update_plan( $project, $url, $period, array( 'reason' => $reason, 'my_view' => $view, 'keyword' => $kw, 'secondary' => $sec, 'brief' => $brief, 'source' => 'slot', 'priority' => 'high' ) );
+	}
 	$u      = sap_update( $id );
 	$slots  = sap_cplan_upd_slots( $project, $period );
 	$tid    = sap_task_save( array(
@@ -403,15 +442,69 @@ function sap_cplan_handled( $project_id ) {
 }
 
 /**
- * Changes recorded on a page's site (change log) from a date on.
+ * Changes recorded on a page (activity log) from a date on. Each row says
+ * whether it finishes an update by itself (`strong`: a content change) or is
+ * only offered as «همین آپدیت بود؟» (a title / meta change). Roll-backs, and the
+ * site's own record of a change Sokan's automation made or rolled back (its task
+ * is already in the log), never count.
  */
 function sap_cplan_site_changes( $project_id, $url, $since ) {
-	global $wpdb;
-	$k    = sap_norm_url( $url );
-	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, title, url, category, happened_at, ref FROM ' . sap_table( 'activity' ) . " WHERE project_id = %d AND url <> '' AND category IN ('content_update','onpage','content') AND happened_at >= %s ORDER BY happened_at ASC", $project_id, $since ) ); // phpcs:ignore
-	return array_values( array_filter( (array) $rows, function ( $r ) use ( $k ) {
-		return sap_norm_url( $r->url ) === $k && 0 !== strpos( (string) $r->ref, 'upd:' );
+	return array_values( array_filter( sap_cplan_changes_map( $project_id, $since )[ sap_norm_url( $url ) ] ?? array(), function ( $r ) use ( $since ) {
+		return (string) $r->happened_at >= $since;
 	} ) );
+}
+
+/**
+ * All page changes of a project from a date on, by page (one query for every
+ * open update instead of one each).
+ *
+ * @return array normalised url => rows
+ */
+function sap_cplan_changes_map( $project_id, $since, $flush = false ) {
+	static $cache = array();
+	if ( $flush ) {
+		$cache = array();
+		return array();
+	}
+	foreach ( $cache as $key => $map ) {
+		list( $cp, $cs ) = explode( '|', $key, 2 );
+		if ( (int) $cp === (int) $project_id && $cs <= $since ) {
+			return $map; // An earlier start covers this one (callers filter by their own start).
+		}
+	}
+	global $wpdb;
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, title, url, category, happened_at, ref FROM ' . sap_table( 'activity' ) . " WHERE project_id = %d AND url <> '' AND category IN ('content_update','onpage','content') AND happened_at >= %s ORDER BY happened_at ASC", $project_id, $since ) ); // phpcs:ignore
+	$auto = null;
+	$out  = array();
+	foreach ( (array) $rows as $r ) {
+		$ref = (string) $r->ref;
+		if ( 0 === strpos( $ref, 'upd:' ) || 0 === strpos( $ref, 'rb:' ) ) {
+			continue;
+		}
+		$k = sap_norm_url( $r->url );
+		if ( 0 === strpos( $ref, 'site:' ) ) {
+			if ( null === $auto ) {
+				$auto = array();
+				foreach ( function_exists( 'sap_auto_log' ) ? sap_auto_log( $project_id, '', 600 ) : array() as $e ) {
+					foreach ( array( 'at', 'rb_at' ) as $f ) {
+						if ( ! empty( $e[ $f ] ) ) {
+							$auto[ sap_norm_url( (string) $e['url'] ) ][] = strtotime( (string) $e[ $f ] );
+						}
+					}
+				}
+			}
+			$ts = strtotime( (string) $r->happened_at );
+			foreach ( $auto[ $k ] ?? array() as $at ) {
+				if ( abs( $ts - $at ) <= 20 * MINUTE_IN_SECONDS ) {
+					continue 2; // Sokan's own automated change (or its roll-back).
+				}
+			}
+		}
+		$r->strong   = 'onpage' !== $r->category;
+		$out[ $k ][] = $r;
+	}
+	$cache[ (int) $project_id . '|' . $since ] = $out;
+	return $out;
 }
 
 /**
@@ -420,15 +513,14 @@ function sap_cplan_site_changes( $project_id, $url, $since ) {
  *
  * @return string Why ('' = not new content).
  */
-function sap_url_new_content( $project_id, $url, $task_id = 0 ) {
+function sap_url_new_content( $project_id, $url, $task_id = 0, $articles = null ) {
 	$k = sap_norm_url( $url );
 	if ( '' === $k ) {
 		return '';
 	}
-	foreach ( sap_ideas( $project_id, array( 'status' => array( 'scheduled', 'published' ) ) ) as $i ) {
-		if ( '' !== $i['published_url'] && sap_norm_url( $i['published_url'] ) === $k ) {
-			return 'محتوای جدید تقویم «' . ( $i['title'] ?: $i['keyword'] ) . '»';
-		}
+	$articles = null !== $articles ? $articles : sap_calendar_article_urls( $project_id );
+	if ( isset( $articles[ $k ] ) ) {
+		return 'محتوای جدید تقویم «' . $articles[ $k ] . '»';
 	}
 	$t = $task_id ? sap_task( $task_id ) : null;
 	if ( $t && ( 'content_new' === $t['context'] || 0 === strpos( (string) $t['recurring'], 'cyc_new_' ) ) ) {
@@ -442,14 +534,30 @@ function sap_url_new_content( $project_id, $url, $task_id = 0 ) {
 }
 
 /**
+ * Published links of the calendar's articles: normalised url => title.
+ */
+function sap_calendar_article_urls( $project_id ) {
+	global $wpdb;
+	$out = array();
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT keyword, title, published_url FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND status IN ('scheduled','published') AND published_url <> ''", $project_id ) ) as $r ) { // phpcs:ignore
+		$out[ sap_norm_url( (string) $r->published_url ) ] = (string) ( $r->title ?: $r->keyword );
+	}
+	return $out;
+}
+
+/**
  * «Done» updates the rewrite tool recorded for what was really a new article of
  * the calendar leave the updates (checked on every reconcile: the article's link
  * may be entered after the rewrite was published).
  */
 function sap_cplan_repair2( $project_id ) {
-	$n = 0;
-	foreach ( sap_updates( $project_id, array( 'status' => array( 'done' ) ) ) as $u ) {
-		if ( 'rewrite' === $u['source'] && ! $u['task_id'] && '' !== sap_url_new_content( $project_id, $u['url'] ) ) {
+	global $wpdb;
+	$n    = 0;
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, url FROM ' . sap_table( 'updates' ) . " WHERE project_id = %d AND status = 'done' AND source = 'rewrite' AND task_id = 0", $project_id ) ); // phpcs:ignore
+	$arts = $rows ? sap_calendar_article_urls( $project_id ) : array();
+	foreach ( (array) $rows as $r ) {
+		$u = array( 'id' => (int) $r->id, 'url' => (string) $r->url );
+		if ( '' !== sap_url_new_content( $project_id, $u['url'], 0, $arts ) ) {
 			sap_update_save( array( 'status' => 'cancelled' ), $u['id'] );
 			++$n;
 		}
@@ -519,14 +627,18 @@ function sap_update_reconcile( $project_id ) {
 		if ( count( $list ) < 2 ) {
 			continue;
 		}
-		usort( $list, function ( $a, $b ) {
-			$ta = $a['task_id'] && sap_task( $a['task_id'] ) ? 0 : 1;
-			$tb = $b['task_id'] && sap_task( $b['task_id'] ) ? 0 : 1;
+		$tasks = array();
+		foreach ( $list as $x ) {
+			$tasks[ $x['id'] ] = $x['task_id'] ? sap_task( $x['task_id'] ) : null;
+		}
+		usort( $list, function ( $a, $b ) use ( $tasks ) {
+			$ta = $tasks[ $a['id'] ] ? 0 : 1;
+			$tb = $tasks[ $b['id'] ] ? 0 : 1;
 			return array( $ta, 'slot' === $a['source'] ? 0 : 1, $a['id'] ) <=> array( $tb, 'slot' === $b['source'] ? 0 : 1, $b['id'] );
 		} );
 		$keep = array_shift( $list );
 		foreach ( $list as $dup ) {
-			$t = $dup['task_id'] ? sap_task( $dup['task_id'] ) : null;
+			$t = $tasks[ $dup['id'] ];
 			if ( $t && ! in_array( $t['status'], array( 'done', 'dropped' ), true ) ) {
 				continue; // Someone works on it: leave it.
 			}
@@ -535,9 +647,17 @@ function sap_update_reconcile( $project_id ) {
 		}
 		unset( $keep );
 	}
-	foreach ( sap_updates( $project_id, array( 'status' => array( 'planned', 'in_progress' ) ) ) as $u ) {
-		list( $ps ) = sap_period_range( $u['period'], $project_id );
-		$changes    = sap_cplan_site_changes( $project_id, $u['url'], min( $ps . ' 00:00:00', (string) $u['created_at'] ) );
+	$open  = sap_updates( $project_id, array( 'status' => array( 'planned', 'in_progress' ) ) );
+	$since = array();
+	foreach ( $open as $u ) {
+		list( $ps )        = sap_period_range( $u['carried_from'] ?: $u['period'], $project_id );
+		$since[ $u['id'] ] = min( $ps . ' 00:00:00', (string) $u['created_at'] );
+	}
+	if ( $open ) {
+		sap_cplan_changes_map( $project_id, min( $since ) ); // One query for all of them.
+	}
+	foreach ( $open as $u ) {
+		$changes = sap_cplan_site_changes( $project_id, $u['url'], $since[ $u['id'] ] );
 		if ( ! $changes ) {
 			continue;
 		}
@@ -553,7 +673,7 @@ function sap_update_reconcile( $project_id ) {
 			}
 		}
 		$after = array_values( array_filter( $changes, function ( $r ) use ( $u ) {
-			return (string) $r->happened_at >= (string) $u['created_at'];
+			return $r->strong && (string) $r->happened_at >= (string) $u['created_at']; // A title / meta change alone is only offered.
 		} ) );
 		if ( $after ) {
 			$last            = end( $after );
@@ -572,11 +692,26 @@ function sap_update_reconcile( $project_id ) {
 }
 
 /**
+ * Reconcile when a page shows the updates, at most every ten minutes (a change on
+ * a page reconciles right away through the activity hook).
+ */
+function sap_update_reconcile_maybe( $project_id ) {
+	$key = 'sap_rec_' . (int) $project_id;
+	if ( get_transient( $key ) ) {
+		return 0;
+	}
+	set_transient( $key, 1, 10 * MINUTE_IN_SECONDS );
+	return sap_update_reconcile( $project_id );
+}
+
+/**
  * A change on a page finishes its open update right away.
  */
 add_action( 'sap_activity_added', function ( $project_id, $fields ) {
-	if ( '' === (string) ( $fields['url'] ?? '' ) || ! in_array( $fields['category'] ?? '', array( 'content_update', 'onpage', 'content' ), true ) || 0 === strpos( (string) ( $fields['ref'] ?? '' ), 'upd:' ) ) {
-		return;
+	sap_cplan_changes_map( 0, '', true ); // Any new row must be seen by the next reconcile in this run.
+	$ref = (string) ( $fields['ref'] ?? '' );
+	if ( '' === (string) ( $fields['url'] ?? '' ) || ! in_array( $fields['category'] ?? '', array( 'content_update', 'content' ), true ) || 0 === strpos( $ref, 'upd:' ) || 0 === strpos( $ref, 'rb:' ) ) {
+		return; // Only a content change can finish an update by itself.
 	}
 	if ( sap_update_open_for( $project_id, $fields['url'] ) ) {
 		sap_update_reconcile( $project_id );
@@ -591,6 +726,10 @@ add_action( 'sap_task_saved', function ( $before, $after ) {
 	if ( ! $after || ( $before && $before['status'] === $after['status'] ) ) {
 		return;
 	}
+	if ( 'dropped' === $after['status'] ) {
+		sap_task_release_items( $after['id'] ); // Free for a new task: the update back to planned, the article unlinked.
+		return;
+	}
 	global $wpdb;
 	$uid = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . sap_table( 'updates' ) . " WHERE task_id = %d AND status IN ('planned','in_progress')", $after['id'] ) ); // phpcs:ignore
 	if ( ! $uid ) {
@@ -598,8 +737,8 @@ add_action( 'sap_task_saved', function ( $before, $after ) {
 	}
 	if ( in_array( $after['status'], array( 'doing', 'review', 'waiting' ), true ) ) {
 		sap_update_save( array( 'status' => 'in_progress' ), $uid );
-	} elseif ( 'dropped' === $after['status'] ) {
-		sap_update_save( array( 'status' => 'planned', 'task_id' => 0 ), $uid );
+	} elseif ( in_array( $after['status'], array( 'next', 'inbox' ), true ) && $before && in_array( $before['status'], array( 'doing', 'review', 'waiting' ), true ) ) {
+		sap_update_save( array( 'status' => 'planned' ), $uid ); // Back to the queue.
 	}
 }, 9, 2 );
 
@@ -686,6 +825,7 @@ function sap_cplan_row_task( $kind, $row, $create = true ) {
 			'assignee'   => sap_cplan_person( $project, 'update' ),
 			'source'     => 'cycle',
 			'recurring'  => 'cyc_upd_' . $row['period'] . '_u' . $row['id'],
+			'carried_from' => (string) $row['carried_from'],
 		) );
 		sap_update_save( array( 'task_id' => $tid ), $row['id'] );
 	} else {
@@ -704,6 +844,7 @@ function sap_cplan_row_task( $kind, $row, $create = true ) {
 			'assignee'   => sap_cplan_person( $project, 'content' ),
 			'source'     => 'cycle',
 			'recurring'  => 'cyc_new_' . ( $row['period'] ?: sap_period_current( $row['project_id'] ) ) . '_i' . $row['id'],
+			'carried_from' => (string) $row['carried_from'],
 		) );
 		sap_idea_save( array( 'task_id' => $tid ), $row['id'] );
 	}
@@ -932,7 +1073,7 @@ add_action( 'rest_api_init', function () {
 		'permission_callback' => 'sap_can',
 		'callback'            => $route( function ( $p, $req ) {
 			$f = array();
-			foreach ( array( 'url', 'keyword', 'secondary', 'view', 'goal', 'plan', 'title', 'meta', 'brief', 'outline', 'period' ) as $k ) {
+			foreach ( array( 'url', 'keyword', 'secondary', 'view', 'goal', 'plan', 'title', 'meta', 'brief', 'outline', 'period', 'move' ) as $k ) {
 				$f[ $k ] = (string) $req->get_param( $k );
 			}
 			$r = 'new' === $req->get_param( 'kind' ) ? sap_cplan_commit_new( $p, $f ) : sap_cplan_commit_update( $p, $f );
@@ -948,11 +1089,10 @@ add_action( 'rest_api_init', function () {
 				return $r;
 			}
 			$pid = 'idea' === $req['kind'] ? $r['row']['project_id'] : $r['row']['project_id'];
-			// The sheet follows within a minute (one write for a burst of edits).
-			set_transient( 'sap_cal_dirty_' . $pid, 1, HOUR_IN_SECONDS );
-			if ( ! wp_next_scheduled( 'sap_cal_sheet_push', array( (int) $pid ) ) ) {
-				wp_schedule_single_event( time() + 60, 'sap_cal_sheet_push', array( (int) $pid ) );
-			}
+			// The sheet follows within a minute (one write for a burst of edits); a write
+			// WP-Cron never ran is done now.
+			sap_cal_push_due( $pid );
+			sap_cal_mark_dirty( $pid );
 			$row = $r['row'];
 			$out = array( 'ok' => true, 'msg' => isset( $r['task'] ) ? 'در اکشن پلن هم ثبت شد' : 'ذخیره شد' );
 			if ( isset( $r['task'] ) ) {
@@ -969,12 +1109,14 @@ add_action( 'rest_api_init', function () {
  * Deferred sheet write after calendar cell edits.
  */
 add_action( 'sap_cal_sheet_push', function ( $project_id ) {
-	if ( ! get_transient( 'sap_cal_dirty_' . $project_id ) ) {
-		return;
-	}
-	delete_transient( 'sap_cal_dirty_' . $project_id );
-	$p = sap_project( (int) $project_id );
-	if ( $p ) {
-		sap_calendar_sync_sheet( $p );
+	sap_cal_push_due( (int) $project_id, 0 );
+} );
+
+/**
+ * Hourly: a sheet write still pending (WP-Cron missed the minute) is done.
+ */
+add_action( 'sap_hourly', function () {
+	foreach ( sap_projects() as $p ) {
+		sap_cal_push_due( $p['id'], 300 );
 	}
 } );

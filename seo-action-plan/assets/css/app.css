@@ -3343,3 +3343,18 @@ body.drawer-open .sap-drawer { opacity: 1; visibility: visible; transform: trans
 }
 .sap-mind-g li label { flex-direction: row !important; align-items: flex-start !important; }
 .sap-mind-g li input[type="checkbox"] { width: 17px; height: 17px; flex: none; }
+
+/* ---- 0.37: one item, one month — carried items, move instead of a second update ---- */
+.sap-tag.is-carried { background: #FFF3E0; color: #B85A0B; border: 1px dashed #F0B57A; }
+.sap-sc-type .sap-tag.is-carried { margin-inline-start: 4px; }
+.sap-cycle-prog .sap-carried-note { display: block; margin-top: 2px; color: #B85A0B; font-weight: 600; }
+.sap-slot-carried { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: #FFFAF3; border: 1px dashed #F0C99A; }
+.sap-slot-carried h3 { margin: 0 0 8px; font-size: 13.5px; color: #8A4308; font-weight: 800; }
+.sap-slot-carried h3 small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.sap-slot-carried ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sap-slot-carried li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 10px; background: #fff; border: 1px solid #F5E1C8; font-size: 13px; }
+.sap-slot-carried li b { flex: 1; min-width: 140px; color: var(--ink); }
+.sap-slot-carried li small { color: var(--muted); }
+.sap-slot-carried li.is-done b { text-decoration: line-through; color: var(--muted); }
+.sap-slot-move { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--upd-soft); border: 1px solid color-mix(in srgb, var(--upd) 30%, transparent); }
+.sap-slot-move p { margin: 0; flex: 1; min-width: 220px; font-size: 13px; line-height: 1.8; color: var(--ink); }

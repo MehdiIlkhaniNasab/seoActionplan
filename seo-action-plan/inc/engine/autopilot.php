@@ -167,7 +167,7 @@ function sap_autopilot_run( $project ) {
 			if ( get_option( 'sap_ap_' . $pid . '_' . md5( $ref ) ) ) {
 				continue;
 			}
-			sap_task_save( array( 'project_id' => $pid, 'title' => 'رفع هشدار بحرانی: ' . $a['title'], 'notes' => (string) $a['detail'], 'context' => 'technical', 'status' => 'next', 'period' => sap_period_current(), 'effort' => 0.5, 'url' => (string) $a['url'], 'source' => 'ai' ) );
+			sap_task_save( array( 'project_id' => $pid, 'title' => 'رفع هشدار بحرانی: ' . $a['title'], 'notes' => (string) $a['detail'], 'context' => 'technical', 'status' => 'next', 'period' => sap_period_current( $pid ), 'effort' => 0.5, 'url' => (string) $a['url'], 'source' => 'ai' ) );
 			update_option( 'sap_ap_' . $pid . '_' . md5( $ref ), 1, false );
 			++$tasks;
 		}

@@ -21,7 +21,7 @@ $due_on = isset( $_GET['on'] ) ? (string) sap_parse_date( sanitize_text_field( w
 // it); «همه ماه‌ها» shows every month's tasks when picked.
 $ops      = ! sap_project_is_seo( $project );
 $all_p    = isset( $_GET['period'] ) && 'all' === $_GET['period'] && ! $open; // phpcs:ignore WordPress.Security.NonceVerification
-sap_plan_roll_forward( $project );
+sap_plan_roll_maybe( $project );
 $secs     = sap_sections( $project );
 $sec      = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 $sec      = 'none' === $sec || isset( $secs[ $sec ] ) ? $sec : '';

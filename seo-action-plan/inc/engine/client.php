@@ -172,7 +172,7 @@ function sap_client_request_add( $project_id, $data ) {
 		'notes'       => (string) ( $data['notes'] ?? '' ),
 		'context'     => array_key_exists( $ctx, sap_contexts_all() ) ? $ctx : 'management',
 		'status'      => 'proposed',
-		'period'      => sap_period_current(),
+		'period'      => sap_period_current( $p['id'] ),
 		'source'      => 'pilot',
 		'url'         => (string) ( $data['url'] ?? '' ),
 		'client_link' => (string) ( $data['client_link'] ?? '' ),

@@ -426,7 +426,7 @@ add_action( 'admin_post_sap_findings', function () {
 	sap_guard( 'sap_findings' );
 	$pid    = absint( sap_post( 'project_id' ) );
 	$do     = sanitize_key( sap_post( 'do' ) );
-	$period = sap_period_sanitize( sap_post( 'period', sap_period_current() ) );
+	$period = sap_period_sanitize( sap_post( 'period', sap_period_current( $pid ) ) );
 	$ids    = array_map( 'absint', (array) sap_post( 'ids', array() ) );
 	// Per-row buttons send quick="do:id" inside the bulk form.
 	if ( preg_match( '/^([a-z]+):(\d+)$/', (string) sap_post( 'quick' ), $m ) ) {

@@ -155,7 +155,7 @@ function sap_auto_apply( $project, $token, $edits = array(), $source = 'user' ) 
 		'notes'      => $pv['detail'],
 		'context'    => $types[ $pv['type'] ][2] ?? 'onpage',
 		'status'     => 'next',
-		'period'     => sap_period_current(),
+		'period'     => sap_period_current( $project['id'] ),
 		'effort'     => 0.25,
 		'url'        => $pv['url'],
 		'keyword'    => (string) ( $pv['keyword'] ?? '' ),

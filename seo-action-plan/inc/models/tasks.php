@@ -60,7 +60,7 @@ function sap_task_hydrate( $row ) {
 	$row['start_date']   = (string) ( $row['start_date'] ?? '' );
 	$row['delegated_at'] = (string) ( $row['delegated_at'] ?? '' );
 	$row['needs_client']  = (int) ( $row['needs_client'] ?? 0 );
-	foreach ( array( 'notes', 'result', 'url', 'waiting_for', 'keyword', 'period', 'section', 'recurring', 'source', 'ai_ref', 'ai_output', 'outcome', 'client_status', 'client_note', 'client_link' ) as $k ) {
+	foreach ( array( 'notes', 'result', 'url', 'waiting_for', 'keyword', 'period', 'carried_from', 'section', 'recurring', 'source', 'ai_ref', 'ai_output', 'outcome', 'client_status', 'client_note', 'client_link' ) as $k ) {
 		$row[ $k ] = (string) ( $row[ $k ] ?? '' );
 	}
 	return $row;
@@ -185,6 +185,9 @@ function sap_task_save( $data, $id = 0 ) {
 	if ( array_key_exists( 'period', $data ) ) {
 		$fields['period'] = '' === $data['period'] ? '' : sap_period_sanitize( $data['period'] );
 	}
+	if ( array_key_exists( 'carried_from', $data ) ) {
+		$fields['carried_from'] = '' === (string) $data['carried_from'] ? '' : sap_period_sanitize( $data['carried_from'] );
+	}
 	if ( array_key_exists( 'due_date', $data ) ) {
 		$fields['due_date'] = sap_no_friday( sap_parse_date( $data['due_date'] ) ) ?: null; // Friday is the weekend: Saturday instead.
 	}
@@ -206,11 +209,16 @@ function sap_task_save( $data, $id = 0 ) {
 		$pid_of  = (int) ( $fields['project_id'] ?? ( $before['project_id'] ?? 0 ) );
 		$due_per = sap_period_of( $fields['due_date'], $pid_of );
 		if ( ! $before ) {
-			$fields['period'] = $due_per;
+			// Never born into a month before the one it was made for (an overdue deadline stays overdue).
+			$floor            = isset( $fields['period'] ) && '' !== $fields['period'] ? $fields['period'] : sap_period_current( $pid_of );
+			$fields['period'] = max( $due_per, $floor );
 		} elseif ( (string) $before['due_date'] !== (string) $fields['due_date'] && ! in_array( $before['status'], array( 'done', 'dropped' ), true )
 			&& ( ! isset( $fields['period'] ) || $fields['period'] === (string) $before['period'] ) ) {
-			$fields['period'] = $due_per;
+			$fields['period'] = max( $due_per, sap_period_current( $pid_of ) ); // A deadline in a past month makes it overdue, not a task of that month.
 		}
+	}
+	if ( $before && isset( $fields['period'] ) && $fields['period'] !== (string) $before['period'] && ! array_key_exists( 'carried_from', $data ) ) {
+		$fields['carried_from'] = ''; // Moved on purpose (or by its deadline): planned for that month, not carried.
 	}
 	$fields['updated_at'] = sap_now();
 	// Work started: the clock of «how many days has this been open».
@@ -292,6 +300,20 @@ function sap_task_delete( $id ) {
 	sap_activity_delete_ref( $t['project_id'], 'task:' . $t['id'] );
 	sap_comments_purge( 'task', $t['id'] );
 	$wpdb->delete( sap_table( 'tasks' ), array( 'id' => (int) $id ) );
+	sap_task_release_items( $t['id'] );
+}
+
+/**
+ * A task is gone (deleted, or dropped): its open update goes back to «planned»
+ * and its calendar article is free again, so the page or the article can get a
+ * new task — no «this page already has an open update» for a task nobody has.
+ */
+function sap_task_release_items( $task_id ) {
+	global $wpdb;
+	$now = sap_now();
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . " SET task_id = 0, status = 'planned', updated_at = %s WHERE task_id = %d AND status IN ('planned','in_progress')", $now, $task_id ) ); // phpcs:ignore
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . ' SET task_id = 0 WHERE task_id = %d', $task_id ) ); // phpcs:ignore
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'ideas' ) . ' SET task_id = 0, updated_at = %s WHERE task_id = %d', $now, $task_id ) ); // phpcs:ignore
 }
 
 /**

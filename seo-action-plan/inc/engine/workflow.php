@@ -317,7 +317,7 @@ function sap_pm_propose( $data ) {
 		'checklist'  => (string) ( $data['checklist'] ?? '' ),
 		'repeat_every' => (string) ( $data['repeat_every'] ?? '' ),
 		'status'     => sap_can() ? 'next' : 'proposed',
-		'period'     => sap_period_current(),
+		'period'     => sap_period_current( $p['id'] ),
 		'source'     => 'pm',
 	) );
 	if ( ! sap_can() ) {

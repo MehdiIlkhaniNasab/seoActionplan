@@ -14,7 +14,8 @@
 defined( 'ABSPATH' ) || exit;
 
 $pid    = $project['id'];
-sap_cplan_repair( $pid );
+sap_plan_roll_maybe( $project );
+sap_update_reconcile_maybe( $pid );
 $period = sap_period_current( $pid );
 $is_upd = 'upd' === $kind;
 $slots  = $is_upd ? sap_cplan_upd_slots( $project, $period ) : sap_cplan_new_slots( $project, $period );
@@ -127,4 +128,22 @@ $state  = function ( $x ) use ( $is_upd, $ustat ) {
 			</li>
 		<?php endfor; ?>
 	</ol>
+
+	<?php if ( $slots['carried'] ) : ?>
+		<div class="sap-slot-carried">
+			<h3>منتقل‌شده از ماه قبل <small>ناتمام ماه قبل؛ در این ماه انجام می‌شود ولی جزو تعهد این ماه حساب نمی‌شود</small></h3>
+			<ul>
+				<?php foreach ( $slots['carried'] as $x ) : ?>
+					<?php $st = $state( $x ); $t = $x['task_id'] ? sap_task( $x['task_id'] ) : null; ?>
+					<li class="<?php echo esc_attr( $st[1] ); ?>">
+						<span class="sap-tag is-carried"><?php echo esc_html( sap_item_carried_label( $x ) ); ?></span>
+						<b><?php echo esc_html( $is_upd ? $x['title'] : ( $x['title'] ?: $x['keyword'] ) ); ?></b>
+						<?php if ( $x['keyword'] ) : ?><small>🔑 <?php echo esc_html( $x['keyword'] ); ?></small><?php endif; ?>
+						<span class="sap-chip <?php echo 'is-done' === $st[1] ? 'is-good' : ( 'is-doing' === $st[1] ? 'is-warn' : '' ); ?>"><?php echo esc_html( $st[0] ); ?></span>
+						<small><?php echo $t ? esc_html( sap_user_name( $t['assignee'] ) ?: 'بدون مسئول' ) : 'بدون کار — از تقویم کار بسازید'; ?></small>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+	<?php endif; ?>
 </section>

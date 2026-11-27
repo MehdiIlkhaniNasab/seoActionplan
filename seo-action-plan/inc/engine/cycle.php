@@ -149,17 +149,21 @@ function sap_cycle_task_kind( $t ) {
  * @return array {new:{planned,done}, upd:{planned,done}}
  */
 function sap_cycle_coverage( $project_id, $period ) {
-	$out  = array( 'new' => array( 'planned' => 0, 'done' => 0 ), 'upd' => array( 'planned' => 0, 'done' => 0 ) );
+	$out  = array( 'new' => array( 'planned' => 0, 'done' => 0 ), 'upd' => array( 'planned' => 0, 'done' => 0 ), 'carried' => array( 'new' => 0, 'upd' => 0 ) );
 	$live = array();
 	foreach ( sap_tasks( array( 'project_id' => $project_id, 'period' => $period ) ) as $t ) {
-		if ( 'dropped' === $t['status'] || 0 === strpos( (string) $t['recurring'], 'cyc_side_' ) ) {
+		if ( in_array( $t['status'], array( 'dropped', 'proposed' ), true ) || 0 === strpos( (string) $t['recurring'], 'cyc_side_' ) ) {
 			continue;
 		}
 		$kind = sap_cycle_task_kind( $t );
 		if ( ! $kind ) {
 			continue;
 		}
-		$live[ $t['id'] ]           = true;
+		$live[ $t['id'] ] = true;
+		if ( '' !== $t['carried_from'] ) {
+			++$out['carried'][ $kind ]; // Shown in this month, counted in the month it came from.
+			continue;
+		}
 		$items                      = (array) $t['checklist'];
 		$w                          = max( 1, count( $items ) );
 		$d                          = 'done' === $t['status'] ? $w : count( array_filter( $items, function ( $i ) {
@@ -170,12 +174,20 @@ function sap_cycle_coverage( $project_id, $period ) {
 	}
 	foreach ( sap_calendar_items( $project_id, $period ) as $it ) {
 		if ( 'published' === $it['status'] && ! isset( $live[ $it['task_id'] ] ) ) {
+			if ( '' !== $it['carried_from'] ) {
+				++$out['carried']['new'];
+				continue;
+			}
 			++$out['new']['planned'];
 			++$out['new']['done'];
 		}
 	}
 	foreach ( sap_updates( $project_id, array( 'period' => $period, 'status' => array( 'done' ) ) ) as $u ) {
 		if ( ! isset( $live[ $u['task_id'] ] ) ) {
+			if ( '' !== $u['carried_from'] ) {
+				++$out['carried']['upd'];
+				continue;
+			}
 			++$out['upd']['planned'];
 			++$out['upd']['done'];
 		}
@@ -240,7 +252,7 @@ function sap_cycle_build_week( $project, $ymd = '' ) {
 	$need  = (int) ceil( $c['content_new'] * $n / max( 1, $W ) ) - $cov['new']['planned'];
 	if ( $need > 0 ) {
 		$free = array_values( array_filter( sap_calendar_items( $pid, $P ), function ( $it ) {
-			return 'published' !== $it['status'] && ( ! $it['task_id'] || ! sap_task( $it['task_id'] ) );
+			return 'published' !== $it['status'] && '' === $it['carried_from'] && ( ! $it['task_id'] || ! sap_task( $it['task_id'] ) );
 		} ) );
 		foreach ( array_slice( $free, 0, $need ) as $it ) {
 			$tid = $make( 'cyc_new_' . $P . '_i' . $it['id'], array(
@@ -259,7 +271,7 @@ function sap_cycle_build_week( $project, $ymd = '' ) {
 	$need = (int) ceil( $c['content_upd'] * $n / max( 1, $W ) ) - $cov['upd']['planned'];
 	if ( $need > 0 ) {
 		$ups = array_values( array_filter( sap_updates( $pid, array( 'period' => $P, 'status' => array( 'planned' ) ) ), function ( $u ) {
-			return ! $u['task_id'] || ! sap_task( $u['task_id'] );
+			return '' === $u['carried_from'] && ( ! $u['task_id'] || ! sap_task( $u['task_id'] ) );
 		} ) );
 		foreach ( array_slice( $ups, 0, $need ) as $u ) {
 			$tid = $make( 'cyc_upd_' . $P . '_u' . $u['id'], array(
@@ -373,8 +385,9 @@ function sap_cycle_progress( $project, $period ) {
 	);
 	$cov = sap_cycle_coverage( $project['id'], $period );
 	foreach ( array( 'new', 'upd' ) as $kk ) {
-		$out[ $kk ]['made'] = $cov[ $kk ]['planned'];
-		$out[ $kk ]['done'] = $cov[ $kk ]['done'];
+		$out[ $kk ]['made']    = $cov[ $kk ]['planned'];
+		$out[ $kk ]['done']    = $cov[ $kk ]['done'];
+		$out[ $kk ]['carried'] = $cov['carried'][ $kk ];
 	}
 	foreach ( sap_cycle_tasks( $project['id'], $period ) as $key => $t ) {
 		$kind = explode( '_', $key )[1] ?? '';

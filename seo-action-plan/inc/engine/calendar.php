@@ -5,10 +5,14 @@
  * The calendar is the scheduled ideas, month by month. In the Google Sheet it is
  * written in the agency's own layout:
  *
- *   «Blog»       monthly blocks, newest first: M3, M2, M1 …
- *                [M#] Writing Guide (Main Idea, KP, Title, Desc) · Out Links
- *                (L1 K1 … L5 K5) · Publish (Content Source, Status, Publish
- *                Date, Link) · planned date
+ *   «Blog»       the current month only (in the project's cycle): its name in
+ *                the header, one block of new articles — Writing Guide (Main
+ *                Idea, KP, Title, Desc) · Out Links (L1 K1 … L5 K5) · Publish
+ *                (Content Source, Status, Publish Date, Link) · planned date —
+ *                and one block of content updates. Items carried from an
+ *                earlier month are marked «از آبان».
+ *   «آرشیو محتوا» every past month, written only (never read back): what was
+ *                published or updated, by whom, when, and what it brought.
  *   «B keyword»  per month a column pair: each article's keyword cluster with
  *                search volumes and a total.
  *
@@ -29,6 +33,7 @@ const SAP_TAB_BKEYWORD = 'B keyword';
 const SAP_TAB_KEYMAP   = 'نقشه کلمات';
 const SAP_TAB_LOG      = 'لاگ تغییرات';
 const SAP_TAB_UPDATES  = 'آپدیت محتوا';
+const SAP_TAB_ARCHIVE  = 'آرشیو محتوا';
 
 /* ---------------------------------------------------------------------------
  * Calendar
@@ -104,7 +109,7 @@ function sap_calendar_spread_dates( $project_id, $period ) {
 	if ( ! $items ) {
 		return;
 	}
-	list( $start, $end ) = sap_period_range( $period );
+	list( $start, $end ) = sap_period_range( $period, $project_id );
 	$days = max( 1, ( strtotime( $end ) - strtotime( $start ) ) / DAY_IN_SECONDS + 1 );
 	$n    = count( $items );
 	foreach ( $items as $i => $it ) {
@@ -176,18 +181,115 @@ function sap_gs_ensure_tab( $sheet_id, $title, &$tabs = null ) {
 }
 
 /**
- * Replace the whole content of a tab.
+ * Replace the whole content of a tab. The new values are written first and only
+ * then is what is left of the old content (rows below, columns to the side)
+ * cleared — a failed request never leaves the tab empty.
  */
 function sap_gs_put_tab( $sheet_id, $tab, $values ) {
-	$clear = sap_google_request( 'POST', sap_gs_url( $sheet_id, '/values/' . rawurlencode( sap_sheet_range( $tab ) ) . ':clear' ), array(), 30 );
-	if ( is_wp_error( $clear ) ) {
-		return $clear;
+	$values = array_values( (array) $values );
+	$w      = 26; // Old content up to column Z is overwritten with blanks.
+	foreach ( $values as $row ) {
+		$w = max( $w, count( (array) $row ) );
 	}
-	if ( ! $values ) {
+	foreach ( $values as $i => $row ) {
+		$values[ $i ] = array_pad( array_values( (array) $row ), $w, '' );
+	}
+	if ( $values ) {
+		$res = sap_google_request( 'PUT', sap_gs_url( $sheet_id, '/values/' . rawurlencode( sap_sheet_range( $tab, 'A1' ) ) . '?valueInputOption=USER_ENTERED' ), array( 'values' => $values ), 60 );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+	}
+	$n      = count( $values );
+	$ranges = array( sap_sheet_range( $tab, 'A' . ( $n + 1 ) . ':ZZ' ) );
+	if ( $n ) {
+		$ranges[] = sap_sheet_range( $tab, sap_sheet_col( $w ) . '1:ZZ' . $n );
+	}
+	$clear = sap_google_request( 'POST', sap_gs_url( $sheet_id, '/values:batchClear' ), array( 'ranges' => $ranges ), 30 );
+	return is_wp_error( $clear ) && ! $n ? $clear : true; // Leftovers are harmless once the new values are in.
+}
+
+/**
+ * One writer at a time per project sheet (the deferred push, the sync and a
+ * button can otherwise interleave their clear / write). A lock older than two
+ * minutes is a crashed run and is taken over.
+ *
+ * @return bool Got the lock.
+ */
+function sap_sheet_lock( $project_id, $wait = 8 ) {
+	$pid = (int) $project_id;
+	if ( ! empty( $GLOBALS['sap_sheet_held'][ $pid ] ) ) {
+		++$GLOBALS['sap_sheet_held'][ $pid ]; // This run already holds it (e.g. Blog, then the updates tab).
 		return true;
 	}
-	$res = sap_google_request( 'PUT', sap_gs_url( $sheet_id, '/values/' . rawurlencode( sap_sheet_range( $tab, 'A1' ) ) . '?valueInputOption=USER_ENTERED' ), array( 'values' => $values ), 60 );
-	return is_wp_error( $res ) ? $res : true;
+	$key = 'sap_sheet_lock_' . $pid;
+	for ( $i = 0; $i <= $wait; $i++ ) {
+		if ( add_option( $key, time(), '', 'no' ) ) {
+			$GLOBALS['sap_sheet_held'][ $pid ] = 1;
+			return true;
+		}
+		$at = (int) get_option( $key );
+		if ( $at && $at < time() - 2 * MINUTE_IN_SECONDS ) {
+			delete_option( $key ); // A crashed run: take it over.
+			if ( add_option( $key, time(), '', 'no' ) ) {
+				$GLOBALS['sap_sheet_held'][ $pid ] = 1;
+				return true;
+			}
+		}
+		if ( $i < $wait ) {
+			sleep( 1 );
+		}
+		wp_cache_delete( $key, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+	}
+	return false;
+}
+
+function sap_sheet_unlock( $project_id ) {
+	$pid = (int) $project_id;
+	if ( empty( $GLOBALS['sap_sheet_held'][ $pid ] ) ) {
+		return;
+	}
+	if ( --$GLOBALS['sap_sheet_held'][ $pid ] <= 0 ) {
+		unset( $GLOBALS['sap_sheet_held'][ $pid ] );
+		delete_option( 'sap_sheet_lock_' . $pid );
+	}
+}
+
+/**
+ * The calendar changed and the sheet should follow: a write within a minute (one
+ * write for a burst of edits). Where WP-Cron does not run, the next page or edit
+ * that finds the write overdue does it (sap_cal_push_due).
+ */
+function sap_cal_mark_dirty( $project_id ) {
+	$pid = (int) $project_id;
+	if ( ! get_transient( 'sap_cal_dirty_' . $pid ) ) {
+		set_transient( 'sap_cal_dirty_' . $pid, time(), DAY_IN_SECONDS );
+	}
+	if ( ! wp_next_scheduled( 'sap_cal_sheet_push', array( $pid ) ) ) {
+		wp_schedule_single_event( time() + 60, 'sap_cal_sheet_push', array( $pid ) );
+	}
+}
+
+/**
+ * Write a pending sheet change now when it waited too long (no WP-Cron, or a
+ * site too quiet for it to run).
+ *
+ * @return bool Written.
+ */
+function sap_cal_push_due( $project_id, $after = 120 ) {
+	$pid = (int) $project_id;
+	$at  = (int) get_transient( 'sap_cal_dirty_' . $pid );
+	if ( ! $at || $at > time() - $after ) {
+		return false;
+	}
+	delete_transient( 'sap_cal_dirty_' . $pid );
+	wp_clear_scheduled_hook( 'sap_cal_sheet_push', array( $pid ) );
+	$p = sap_project( $pid );
+	if ( $p ) {
+		sap_calendar_sync_sheet( $p );
+	}
+	return true;
 }
 
 /**
@@ -271,6 +373,7 @@ function sap_gs_reset( $sid, $widths = array() ) {
 function sap_blog_parse( $values ) {
 	$out   = array();
 	$m     = 0;
+	$named = 0;
 	$cols  = array();
 	$kind  = 'idea';
 	$names = array( 'main idea' => 'keyword', 'update page' => 'keyword', 'kp' => 'kp', 'title' => 'title', 'title (پیشنهادی)' => 'title', 'desc' => 'desc', 'هدف و بریف آپدیت' => 'desc', 'content source' => 'source', 'status' => 'status', 'publish date' => 'publish', 'done date' => 'publish', 'link' => 'link', 'تاریخ برنامه' => 'planned', 'id' => 'id', 'تایتل پیشنهادی' => 'title', 'هدف آپدیت' => 'desc', 'رتبه قبل' => 'rank', 'کلیک ۲۸ روز قبل' => 'clicks' );
@@ -278,6 +381,10 @@ function sap_blog_parse( $values ) {
 		$a = trim( (string) ( $row[0] ?? '' ) );
 		if ( preg_match( '/^m\s*(\d+)$/i', $a, $mm ) ) {
 			$m = (int) $mm[1];
+			continue;
+		}
+		if ( sap_blog_is_month_label( $a ) ) {
+			$m = ++$named; // «آذر ۱۴۰۴»: the month block written since 0.37 (one per tab).
 			continue;
 		}
 		$lower = array_map( function ( $v ) {
@@ -338,6 +445,13 @@ function sap_blog_parse( $values ) {
 }
 
 /**
+ * Is a cell a month name as Sokan writes it in the Blog header («آذر ۱۴۰۴»)?
+ */
+function sap_blog_is_month_label( $a ) {
+	return (bool) preg_match( '/^(' . implode( '|', SAP_JMONTHS ) . ')\s+[0-9۰-۹]{4}$/u', trim( (string) $a ) );
+}
+
+/**
  * Does a tab use the Blog layout?
  */
 function sap_is_blog_layout( $values ) {
@@ -379,6 +493,39 @@ function sap_blog_calendar_rows( $items, $keywords = array() ) {
 			'notes'          => $it['title'],
 			'due_date'       => sap_parse_date( $it['planned'] ),
 			'published_date' => sap_parse_date( $it['publish'] ),
+		);
+	}
+	return $rows;
+}
+
+/**
+ * Articles of past months from Sokan itself, in the calendar-row shape (the
+ * Blog tab holds only the current month; the detectors still see the history).
+ */
+function sap_calendar_db_rows( $project_id, $before ) {
+	global $wpdb;
+	$rows = array();
+	$list = $wpdb->get_results( $wpdb->prepare( 'SELECT id, keyword, title, status, period, planned_date, published_url, published_at FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('scheduled','published') ORDER BY period DESC, slot ASC", $project_id, $before ) ); // phpcs:ignore
+	foreach ( (array) $list as $it ) {
+		$pub    = 'published' === $it->status || '' !== (string) $it->published_url;
+		$rows[] = array(
+			'_row'           => 0,
+			'code'           => 'A-' . $it->period . '-' . $it->id,
+			'cluster'        => '',
+			'keyword'        => (string) $it->keyword,
+			'related'        => '',
+			'related_list'   => array(),
+			'page_type'      => 'مقاله',
+			'intent'         => '',
+			'status'         => $pub ? 'منتشر شد' : '',
+			'status_key'     => $pub ? 'published' : 'todo',
+			'owner'          => '',
+			'due'            => (string) $it->planned_date,
+			'published'      => (string) $it->published_at,
+			'url'            => (string) $it->published_url,
+			'notes'          => (string) $it->title,
+			'due_date'       => (string) $it->planned_date,
+			'published_date' => (string) $it->published_at,
 		);
 	}
 	return $rows;
@@ -530,9 +677,15 @@ function sap_calendar_import_sheet( $project, $items, $tab = SAP_TAB_BLOG ) {
 	$new    = 0;
 	$seen   = array( 'idea' => array(), 'update' => array() );
 	$blocks = array();
-	$get_p  = function ( $m ) use ( $months, $max_m ) {
-		return $months[ 'M' . $m ] ?? sap_period_shift( sap_period_current(), $m - $max_m );
+	$cur    = sap_period_current( $pid );
+	$get_p  = function ( $m ) use ( $months, $max_m, $cur ) {
+		return $months[ 'M' . $m ] ?? sap_period_shift( $cur, $m - $max_m );
 	};
+	// Only the month Sokan last wrote to the Blog tab is read back. Past months live in
+	// the archive tab and are never read. A tab still in the old many-month layout (the
+	// first read after an upgrade) gives back only this month and the last one.
+	$blog_p  = (string) ( $project['options']['blog_period'][ $project['sheet_id'] ] ?? '' );
+	$allowed = '' !== $blog_p ? array( $blog_p => true ) : array( $cur => true, sap_period_shift( $cur, -1 ) => true );
 	// Cells the team changed: differ from the snapshot. No snapshot for the row (first
 	// read after an upgrade): only the «published» tick and the link are trusted.
 	$changed = function ( $was, $field, $value ) {
@@ -542,7 +695,10 @@ function sap_calendar_import_sheet( $project, $items, $tab = SAP_TAB_BLOG ) {
 		return array_key_exists( $field, $was ) && $value !== (string) $was[ $field ];
 	};
 	foreach ( $items as $it ) {
-		$period             = $get_p( $it['m'] );
+		$period = $get_p( $it['m'] );
+		if ( ! isset( $allowed[ $period ] ) ) {
+			continue; // A past month: its data is Sokan's, not the sheet's.
+		}
 		$blocks[ $period ] = true;
 		$is_upd             = 'update' === $it['kind'];
 		$was                = $it['id'] ? ( $snap[ ( $is_upd ? 'u' : 'i' ) . $it['id'] ] ?? null ) : null;
@@ -690,8 +846,8 @@ function sap_calendar_import_sheet( $project, $items, $tab = SAP_TAB_BLOG ) {
 	}
 	// Rows deleted from the sheet: only for the tab Sokan writes, only when the read is
 	// clearly complete, and never for an article someone is working on.
-	$snap_ideas = array_filter( array_keys( $snap ), function ( $k ) {
-		return 'i' === $k[0];
+	$snap_ideas = array_filter( array_keys( $snap ), function ( $k ) use ( $snap, $blocks ) {
+		return 'i' === $k[0] && isset( $blocks[ (string) ( $snap[ $k ]['period'] ?? '' ) ] ); // Only the month read back.
 	} );
 	if ( SAP_TAB_BLOG === $tab && $snap_ideas ) {
 		$seen_n = count( array_intersect( array_map( function ( $k ) {
@@ -729,8 +885,25 @@ function sap_calendar_write_sheet( $project ) {
 	if ( '' === $sheet || ! sap_google_connected() || ! sap_google_has_sheets() ) {
 		return new WP_Error( 'sap_sheet', 'گوگل شیت پروژه متصل نیست.' );
 	}
-	$tabs = null;
-	$sid  = sap_gs_ensure_tab( $sheet, SAP_TAB_BLOG, $tabs );
+	if ( ! sap_sheet_lock( $project['id'] ) ) {
+		sap_cal_mark_dirty( $project['id'] );
+		return 'نوشتن قبلی در شیت هنوز تمام نشده؛ این تغییر چند لحظه بعد خودکار در شیت نوشته می‌شود';
+	}
+	$res = sap_calendar_write_sheet_locked( $project );
+	sap_sheet_unlock( $project['id'] );
+	return $res;
+}
+
+/**
+ * The Blog (current month), B keyword and archive tabs; the caller holds the lock.
+ *
+ * @return string|WP_Error Summary.
+ */
+function sap_calendar_write_sheet_locked( $project ) {
+	$sheet = $project['sheet_id'];
+	$pid   = (int) $project['id'];
+	$tabs  = null;
+	$sid   = sap_gs_ensure_tab( $sheet, SAP_TAB_BLOG, $tabs );
 	if ( is_wp_error( $sid ) ) {
 		return $sid;
 	}
@@ -738,19 +911,19 @@ function sap_calendar_write_sheet( $project ) {
 	if ( is_wp_error( $kid ) ) {
 		return $kid;
 	}
-	// 1. Read back what the team typed in the sheet.
+	// 1. Read back what the team typed in the sheet (the Blog month only).
 	$old = sap_sheet_values( $sheet, SAP_TAB_BLOG );
 	if ( ! is_wp_error( $old ) && sap_is_blog_layout( $old ) ) {
 		sap_calendar_import_sheet( $project, sap_blog_parse( $old ) );
 	}
-	$months = sap_calendar_sheet_months( $project['id'] );
-	if ( ! $months ) {
-		return 'تقویم هنوز مقاله یا آپدیتی ندارد.';
-	}
+	sap_plan_roll_forward( $project ); // Nothing open is left behind in a past month before the tabs are cut.
+	$months = sap_calendar_sheet_months( $pid );
 
-	// 2. Blog tab, newest month first.
-	$values = array();
-	$fmt    = sap_gs_reset( $sid, array( 0 => 60, 1 => 260, 2 => 60, 3 => 380, 4 => 220, 15 => 220, 16 => 70, 17 => 110, 18 => 220, 19 => 110 ) );
+	// 2. Blog tab: the current month of the project's cycle — one block of new
+	// articles and one block of updates, the month's name in the header.
+	$period  = sap_period_current( $pid );
+	$values  = array();
+	$fmt     = sap_gs_reset( $sid, array( 0 => 86, 1 => 260, 2 => 60, 3 => 380, 4 => 220, 15 => 220, 16 => 70, 17 => 110, 18 => 220, 19 => 110 ) );
 	foreach ( array( 5, 7, 9, 11, 13 ) as $c ) {
 		$fmt[] = array( 'updateDimensionProperties' => array( 'range' => array( 'sheetId' => $sid, 'dimension' => 'COLUMNS', 'startIndex' => $c, 'endIndex' => $c + 1 ), 'properties' => array( 'pixelSize' => 120 ), 'fields' => 'pixelSize' ) );
 		$fmt[] = array( 'updateDimensionProperties' => array( 'range' => array( 'sheetId' => $sid, 'dimension' => 'COLUMNS', 'startIndex' => $c + 1, 'endIndex' => $c + 2 ), 'properties' => array( 'pixelSize' => 160 ), 'fields' => 'pixelSize' ) );
@@ -758,121 +931,135 @@ function sap_calendar_write_sheet( $project ) {
 	$count   = 0;
 	$written = array( 'idea' => array(), 'update' => array() );
 	$snapw   = array();
-	$ntrack  = function_exists( 'sap_track_all' ) ? sap_track_all( $project['id'] ) : array();
+	$ntrack  = function_exists( 'sap_track_all' ) ? sap_track_all( $pid ) : array();
 	$kinds   = sap_update_kinds();
 	$kc      = array( 'cat' => '#EDE7F6', 'product' => '#E0F2F1', 'post' => '#E3F2FD', 'other' => '#F3F3F3' );
 	$fmt[]   = array( 'updateDimensionProperties' => array( 'range' => array( 'sheetId' => $sid, 'dimension' => 'COLUMNS', 'startIndex' => 20, 'endIndex' => 21 ), 'properties' => array( 'pixelSize' => 60 ), 'fields' => 'pixelSize' ) );
 	$fmt[]   = array( 'updateDimensionProperties' => array( 'range' => array( 'sheetId' => $sid, 'dimension' => 'COLUMNS', 'startIndex' => 21, 'endIndex' => 24 ), 'properties' => array( 'pixelSize' => 96 ), 'fields' => 'pixelSize' ) );
-	foreach ( array_reverse( $months, true ) as $period => $label ) {
-		$r0       = count( $values );
-		$values[] = array_merge( array( $label, 'Writing Guide', '', '', '', '  Out Links' ), array_fill( 0, 9, '' ), array( 'Publish', '', '', '', sap_period_label( $period ) ) );
-		// «جدید» marks the new-content block; the results columns after ID are filled by Sokan.
-		$values[] = array( 'جدید', 'Main Idea', 'KP', 'Title', 'Desc', 'L1', 'K1', 'L2', 'K2', 'L3', 'K3', 'L4', 'K4', 'L5', 'K5', 'Content Source', 'Status', 'Publish Date', 'Link', 'تاریخ برنامه', 'ID', 'نمایش از انتشار', 'کلیک از انتشار', 'رتبه کلمه' );
-		$items    = sap_calendar_items( $project['id'], $period );
-		foreach ( $items as $n => $it ) {
-			$row = array( $n + 1, $it['keyword'], $it['kp'] ?: '', $it['title'], $it['brief'] );
-			for ( $l = 0; $l < 5; $l++ ) {
-				$row[] = $it['links'][ $l ]['url'] ?? '';
-				$row[] = $it['links'][ $l ]['anchor'] ?? '';
-			}
-			$tr       = (array) ( $ntrack[ 'i' . $it['id'] ] ?? array() );
-			$row[]    = $it['source_note'];
-			$row[]    = 'published' === $it['status'];
-			$row[]    = 'published' === $it['status'] && $it['published_at'] ? sap_jdate( $it['published_at'], 'short' ) : '';
-			$row[]    = $it['published_url'];
-			$row[]    = $it['planned_date'] ? sap_jdate( $it['planned_date'], 'day' ) : '';
-			$row[]    = 'i' . (int) $it['id']; // Keeps the row tied to its article when you edit the keyword.
-			$row[]    = isset( $tr['impr'] ) ? $tr['impr'] : '';
-			$row[]    = isset( $tr['clicks'] ) ? $tr['clicks'] : '';
-			$row[]    = isset( $tr['kw_pos'] ) && null !== $tr['kw_pos'] ? $tr['kw_pos'] : '';
-			$values[] = $row;
-			$written['idea'][] = (int) $it['id'];
-			$snapw[ 'i' . (int) $it['id'] ] = sap_blog_snap_row( 'idea', $it, $period );
-			++$count;
+	$carry   = function ( $x ) {
+		return '' !== (string) $x['carried_from'] ? ' ↪ ' . sap_item_carried_label( $x ) : '';
+	};
+	$r0       = 0;
+	$values[] = array_merge( array( sap_period_label( $period ), 'Writing Guide', '', '', '', '  Out Links' ), array_fill( 0, 9, '' ), array( 'Publish', '', '', '', sap_period_dates( $period, $pid ) ) );
+	// «جدید» marks the new-content block; the results columns after ID are filled by Sokan.
+	$values[] = array( 'جدید', 'Main Idea', 'KP', 'Title', 'Desc', 'L1', 'K1', 'L2', 'K2', 'L3', 'K3', 'L4', 'K4', 'L5', 'K5', 'Content Source', 'Status', 'Publish Date', 'Link', 'تاریخ برنامه', 'ID', 'نمایش از انتشار', 'کلیک از انتشار', 'رتبه کلمه' );
+	$carried_rows = array();
+	foreach ( sap_calendar_items( $pid, $period ) as $n => $it ) {
+		$row = array( sap_fa( $n + 1 ) . $carry( $it ), $it['keyword'], $it['kp'] ?: '', $it['title'], $it['brief'] );
+		for ( $l = 0; $l < 5; $l++ ) {
+			$row[] = $it['links'][ $l ]['url'] ?? '';
+			$row[] = $it['links'][ $l ]['anchor'] ?? '';
 		}
-		$r1 = count( $values );
-		// Content updates of the month: their own block under the new articles, with a
-		// banner and their own header — page link, kind of page (coloured), position,
-		// clicks and impressions of the 28 days before the update — grouped by kind, and
-		// every cell clipped so long text never spills over the empty columns.
-		$ups = array_values( array_filter( sap_updates( $project['id'], array( 'period' => $period ) ), function ( $u ) {
-			return 'cancelled' !== $u['status'];
-		} ) );
-		$order = array( 'cat' => 0, 'product' => 1, 'post' => 2, 'other' => 3 );
-		usort( $ups, function ( $a, $b ) use ( $order ) {
-			return array( $order[ sap_update_kind( $a ) ], $a['id'] ) <=> array( $order[ sap_update_kind( $b ) ], $b['id'] );
-		} );
-		$u0    = null;
-		$ukind = array();
-		if ( $ups ) {
-			$values[] = array( 'آپدیت محتوا — ' . sap_num( count( $ups ) ) . ' صفحه (' . sap_period_label( $period ) . ')' ); // Column A only: never read back as an article.
-			$u0       = count( $values );
-			$values[] = array( 'آپدیت', 'Update Page', 'نوع صفحه', 'Title', 'هدف آپدیت', 'Link', 'رتبه قبل', 'کلیک ۲۸ روز قبل', 'نمایش ۲۸ روز قبل', 'L1', 'K1', 'L2', 'K2', 'L3', 'K3', 'Content Source', 'Status', 'Done Date', 'نتیجه بعد از آپدیت', 'وضعیت کار', 'ID' );
-			foreach ( $ups as $n => $u ) {
-				$b   = (array) $u['brief'];
-				$res = function_exists( 'sap_track_line' ) ? sap_track_line( $ntrack[ 'u' . $u['id'] ] ?? null, 'upd' ) : array( 'text' => '' );
-				$row = array( 'U' . ( $n + 1 ), $u['keyword'] ?: $u['title'], $kinds[ sap_update_kind( $u ) ], ( $b['title'] ?? '' ) ?: $u['title'], sap_update_goal( $u ), rawurldecode( $u['url'] ), null === $u['rank_before'] ? '' : $u['rank_before'], null === $u['clicks_before'] ? '' : $u['clicks_before'], null === $u['impr_before'] ? '' : $u['impr_before'] );
-				$lo  = array_values( (array) $u['links'] );
-				for ( $l = 0; $l < 3; $l++ ) {
-					$row[] = isset( $lo[ $l ]['url'] ) ? rawurldecode( $lo[ $l ]['url'] ) : '';
-					$row[] = $lo[ $l ]['anchor'] ?? '';
-				}
-				$row[]    = $u['source_note'];
-				$row[]    = 'done' === $u['status'];
-				$row[]    = $u['done_at'] ? sap_jdate( substr( $u['done_at'], 0, 10 ), 'short' ) : '';
-				$row[]    = (string) $res['text'];
-				$row[]    = sap_update_statuses()[ $u['status'] ] ?? $u['status'];
-				$row[]    = 'u' . (int) $u['id'];
-				$values[] = $row;
-				$ukind[]  = sap_update_kind( $u );
-				$written['update'][] = (int) $u['id'];
-				$snapw[ 'u' . (int) $u['id'] ] = sap_blog_snap_row( 'update', $u, $period );
-			}
+		$tr       = (array) ( $ntrack[ 'i' . $it['id'] ] ?? array() );
+		$row[]    = $it['source_note'];
+		$row[]    = 'published' === $it['status'];
+		$row[]    = 'published' === $it['status'] && $it['published_at'] ? sap_jdate( $it['published_at'], 'short' ) : '';
+		$row[]    = $it['published_url'];
+		$row[]    = $it['planned_date'] ? sap_jdate( $it['planned_date'], 'day' ) : '';
+		$row[]    = 'i' . (int) $it['id']; // Keeps the row tied to its article when you edit the keyword.
+		$row[]    = isset( $tr['impr'] ) ? $tr['impr'] : '';
+		$row[]    = isset( $tr['clicks'] ) ? $tr['clicks'] : '';
+		$row[]    = isset( $tr['kw_pos'] ) && null !== $tr['kw_pos'] ? $tr['kw_pos'] : '';
+		if ( '' !== $it['carried_from'] ) {
+			$carried_rows[] = count( $values );
 		}
-		$r2 = count( $values );
-		// Header colours and merges, as in the agency template.
-		$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 2, 0, 1 );
-		$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 1, 5 );
-		$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 5, 15 );
-		$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 15, 19 );
-		$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 2, 0, 1, '#FFFFFF', '#000000', true );
-		$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 1, 5, '#20124D', '#FFFFFF', true );
-		$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 5, 15, '#990000', '#FFFFFF', true );
-		$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 15, 19, '#9900FF', '#FFFFFF', true );
-		$fmt[] = sap_gs_fmt( $sid, $r0 + 1, $r0 + 2, 1, 21, '#D9D2E9', '#000000', true );
-		$fmt[] = sap_gs_fmt( $sid, $r0 + 1, $r0 + 2, 21, 24, '#D9EAD3', '#000000', true );
-		if ( $r1 > $r0 + 2 ) {
-			$fmt[] = sap_gs_fmt( $sid, $r0 + 2, $r1, 0, 24 );
-			$fmt[] = sap_gs_clip( $sid, $r0 + 2, $r1, 1, 16 );
-			$fmt[] = sap_gs_fmt( $sid, $r0 + 2, $r1, 0, 1, '#E8F5E9', '#1B5E20', true );
-			$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $sid, 'startRowIndex' => $r0 + 2, 'endRowIndex' => $r1, 'startColumnIndex' => 16, 'endColumnIndex' => 17 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
-		}
-		if ( null !== $u0 ) {
-			$fmt[] = sap_gs_merge( $sid, $u0 - 1, $u0, 0, 21 );
-			$fmt[] = sap_gs_fmt( $sid, $u0 - 1, $u0, 0, 21, '#E69138', '#FFFFFF', true );
-			$fmt[] = sap_gs_fmt( $sid, $u0, $u0 + 1, 0, 21, '#F9CB9C', '#000000', true );
-			$fmt[] = sap_gs_fmt( $sid, $u0 + 1, $r2, 0, 21, '#FFF7EE' );
-			$fmt[] = sap_gs_clip( $sid, $u0 + 1, $r2, 1, 16 );
-			$fmt[] = sap_gs_clip( $sid, $u0 + 1, $r2, 18, 19 );
-			foreach ( $ukind as $ri => $kk ) {
-				$fmt[] = sap_gs_fmt( $sid, $u0 + 1 + $ri, $u0 + 2 + $ri, 2, 3, $kc[ $kk ], '#000000', true );
-			}
-			$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $sid, 'startRowIndex' => $u0 + 1, 'endRowIndex' => $r2, 'startColumnIndex' => 16, 'endColumnIndex' => 17 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
-		}
-		$values[] = array();
+		$values[] = $row;
+		$written['idea'][] = (int) $it['id'];
+		$snapw[ 'i' . (int) $it['id'] ] = sap_blog_snap_row( 'idea', $it, $period );
+		++$count;
 	}
+	$r1 = count( $values );
+	// Content updates of the month: their own block under the new articles, with a
+	// banner and their own header — page link, kind of page (coloured), position,
+	// clicks and impressions of the 28 days before the update — grouped by kind, and
+	// every cell clipped so long text never spills over the empty columns.
+	$ups = array_values( array_filter( sap_updates( $pid, array( 'period' => $period ) ), function ( $u ) {
+		return 'cancelled' !== $u['status'];
+	} ) );
+	$order = array( 'cat' => 0, 'product' => 1, 'post' => 2, 'other' => 3 );
+	usort( $ups, function ( $a, $b ) use ( $order ) {
+		return array( $order[ sap_update_kind( $a ) ], $a['id'] ) <=> array( $order[ sap_update_kind( $b ) ], $b['id'] );
+	} );
+	$u0    = null;
+	$ukind = array();
+	if ( $ups ) {
+		$values[] = array( 'آپدیت محتوا — ' . sap_num( count( $ups ) ) . ' صفحه' ); // Column A only: never read back as an article.
+		$u0       = count( $values );
+		$values[] = array( 'آپدیت', 'Update Page', 'نوع صفحه', 'Title', 'هدف آپدیت', 'Link', 'رتبه قبل', 'کلیک ۲۸ روز قبل', 'نمایش ۲۸ روز قبل', 'L1', 'K1', 'L2', 'K2', 'L3', 'K3', 'Content Source', 'Status', 'Done Date', 'نتیجه بعد از آپدیت', 'وضعیت کار', 'ID' );
+		foreach ( $ups as $n => $u ) {
+			$b   = (array) $u['brief'];
+			$res = function_exists( 'sap_track_line' ) ? sap_track_line( $ntrack[ 'u' . $u['id'] ] ?? null, 'upd' ) : array( 'text' => '' );
+			$row = array( 'U' . ( $n + 1 ) . $carry( $u ), $u['keyword'] ?: $u['title'], $kinds[ sap_update_kind( $u ) ], ( $b['title'] ?? '' ) ?: $u['title'], sap_update_goal( $u ), rawurldecode( $u['url'] ), null === $u['rank_before'] ? '' : $u['rank_before'], null === $u['clicks_before'] ? '' : $u['clicks_before'], null === $u['impr_before'] ? '' : $u['impr_before'] );
+			$lo  = array_values( (array) $u['links'] );
+			for ( $l = 0; $l < 3; $l++ ) {
+				$row[] = isset( $lo[ $l ]['url'] ) ? rawurldecode( $lo[ $l ]['url'] ) : '';
+				$row[] = $lo[ $l ]['anchor'] ?? '';
+			}
+			$row[]    = $u['source_note'];
+			$row[]    = 'done' === $u['status'];
+			$row[]    = $u['done_at'] ? sap_jdate( substr( $u['done_at'], 0, 10 ), 'short' ) : '';
+			$row[]    = (string) $res['text'];
+			$row[]    = sap_update_statuses()[ $u['status'] ] ?? $u['status'];
+			$row[]    = 'u' . (int) $u['id'];
+			if ( '' !== $u['carried_from'] ) {
+				$carried_rows[] = count( $values );
+			}
+			$values[] = $row;
+			$ukind[]  = sap_update_kind( $u );
+			$written['update'][] = (int) $u['id'];
+			$snapw[ 'u' . (int) $u['id'] ] = sap_blog_snap_row( 'update', $u, $period );
+		}
+	}
+	$r2 = count( $values );
+	// Header colours and merges, as in the agency template.
+	$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 2, 0, 1 );
+	$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 1, 5 );
+	$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 5, 15 );
+	$fmt[] = sap_gs_merge( $sid, $r0, $r0 + 1, 15, 19 );
+	$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 2, 0, 1, '#FFFFFF', '#000000', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 1, 5, '#20124D', '#FFFFFF', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 5, 15, '#990000', '#FFFFFF', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 15, 19, '#9900FF', '#FFFFFF', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0, $r0 + 1, 19, 24, '#FFFFFF', '#5B4BB7', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0 + 1, $r0 + 2, 1, 21, '#D9D2E9', '#000000', true );
+	$fmt[] = sap_gs_fmt( $sid, $r0 + 1, $r0 + 2, 21, 24, '#D9EAD3', '#000000', true );
+	if ( $r1 > $r0 + 2 ) {
+		$fmt[] = sap_gs_fmt( $sid, $r0 + 2, $r1, 0, 24 );
+		$fmt[] = sap_gs_clip( $sid, $r0 + 2, $r1, 1, 16 );
+		$fmt[] = sap_gs_fmt( $sid, $r0 + 2, $r1, 0, 1, '#E8F5E9', '#1B5E20', true );
+		$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $sid, 'startRowIndex' => $r0 + 2, 'endRowIndex' => $r1, 'startColumnIndex' => 16, 'endColumnIndex' => 17 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
+	}
+	if ( null !== $u0 ) {
+		$fmt[] = sap_gs_merge( $sid, $u0 - 1, $u0, 0, 21 );
+		$fmt[] = sap_gs_fmt( $sid, $u0 - 1, $u0, 0, 21, '#E69138', '#FFFFFF', true );
+		$fmt[] = sap_gs_fmt( $sid, $u0, $u0 + 1, 0, 21, '#F9CB9C', '#000000', true );
+		$fmt[] = sap_gs_fmt( $sid, $u0 + 1, $r2, 0, 21, '#FFF7EE' );
+		$fmt[] = sap_gs_clip( $sid, $u0 + 1, $r2, 1, 16 );
+		$fmt[] = sap_gs_clip( $sid, $u0 + 1, $r2, 18, 19 );
+		foreach ( $ukind as $ri => $kk ) {
+			$fmt[] = sap_gs_fmt( $sid, $u0 + 1 + $ri, $u0 + 2 + $ri, 2, 3, $kc[ $kk ], '#000000', true );
+		}
+		$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $sid, 'startRowIndex' => $u0 + 1, 'endRowIndex' => $r2, 'startColumnIndex' => 16, 'endColumnIndex' => 17 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
+	}
+	foreach ( $carried_rows as $ri ) {
+		$fmt[] = sap_gs_fmt( $sid, $ri, $ri + 1, 0, 1, '#FFF3E0', '#B85A0B', true ); // «↪ از آبان»: outside this month's commitment.
+	}
+	$fmt[] = array( 'updateSheetProperties' => array( 'properties' => array( 'sheetId' => $sid, 'gridProperties' => array( 'frozenRowCount' => 2 ) ), 'fields' => 'gridProperties.frozenRowCount' ) );
 	$res = sap_gs_put_tab( $sheet, SAP_TAB_BLOG, $values );
 	if ( is_wp_error( $res ) ) {
 		return $res;
 	}
 	$labels           = (array) ( $project['options']['calendar_labels'] ?? array() );
-	$labels[ $sheet ] = array_flip( $months );
-	sap_project_set_option( $project['id'], 'calendar_labels', $labels );
+	$labels[ $sheet ] = array( 'M1' => $period );
+	sap_project_set_option( $pid, 'calendar_labels', $labels );
+	$bp           = (array) ( $project['options']['blog_period'] ?? array() );
+	$bp[ $sheet ] = $period;
+	sap_project_set_option( $pid, 'blog_period', $bp );
 	$wr           = (array) ( $project['options']['calendar_written'] ?? array() );
 	$wr[ $sheet ] = $written;
-	sap_project_set_option( $project['id'], 'calendar_written', $wr );
+	sap_project_set_option( $pid, 'calendar_written', $wr );
 	// What the sheet holds now, cell by cell: the next read takes back only what the team changes.
-	update_option( 'sap_blog_snap_' . (int) $project['id'] . '_' . md5( (string) $sheet ), $snapw, false );
+	update_option( 'sap_blog_snap_' . $pid . '_' . md5( (string) $sheet ), $snapw, false );
 	$res = sap_gs_batch( $sheet, $fmt );
 	if ( is_wp_error( $res ) ) {
 		return $res;
@@ -922,7 +1109,103 @@ function sap_calendar_write_sheet( $project ) {
 		return $res;
 	}
 	sap_gs_batch( $sheet, $kfmt );
-	return sprintf( 'تقویم محتوا (%s مقاله در %s ماه) در تب‌های Blog و B keyword نوشته شد', sap_num( $count ), sap_num( count( $months ) ) );
+	$arch = sap_archive_write_sheet( sap_project( $pid ), $tabs );
+	return sprintf( 'تقویم %s (%s مقاله، %s آپدیت) در تب Blog نوشته شد', sap_period_label( $period ), sap_num( $count ), sap_num( count( $ups ) ) ) . ( is_wp_error( $arch ) ? '؛ تب آرشیو: ' . $arch->get_error_message() : ( '' !== $arch ? ' · ' . $arch : '' ) );
+}
+
+/**
+ * «آرشیو محتوا»: every past month of the calendar, newest first — what was
+ * published or updated, by whom, when, and what it brought (since publishing for
+ * a new article; 28 days before against after for an update). Written only:
+ * nothing in this tab is ever read back. Rewritten only when something in it
+ * changed (or the tab is new).
+ *
+ * @return string|WP_Error Summary ('' when nothing was written).
+ */
+function sap_archive_write_sheet( $project, &$tabs = null ) {
+	$sheet = $project['sheet_id'];
+	$pid   = (int) $project['id'];
+	$cur   = sap_period_current( $pid );
+	$track = function_exists( 'sap_track_all' ) ? sap_track_all( $pid ) : array();
+	$kinds = sap_update_kinds();
+	$rows  = array();
+	$who   = function ( $tid ) {
+		$t = $tid ? sap_task( $tid ) : null;
+		return $t ? ( sap_user_name( $t['assignee'] ) ?: '' ) : '';
+	};
+	$num   = function ( $v, $dec = false ) {
+		return null === $v || '' === $v ? '' : ( $dec ? round( (float) $v, 1 ) : (int) $v );
+	};
+	global $wpdb;
+	$periods = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT period FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('scheduled','published') UNION SELECT DISTINCT period FROM " . sap_table( 'updates' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status <> 'cancelled'", $pid, $cur, $pid, $cur ) ); // phpcs:ignore
+	rsort( $periods );
+	$month_of = array();
+	foreach ( $periods as $period ) {
+		$label = sap_period_label( $period );
+		foreach ( sap_calendar_items( $pid, $period ) as $it ) {
+			$tr  = (array) ( $track[ 'i' . $it['id'] ] ?? array() );
+			$pub = 'published' === $it['status'];
+			$rows[] = array( $label, 'محتوای جدید', 'مقاله', $it['keyword'], $it['title'], $it['published_url'] ? rawurldecode( $it['published_url'] ) : ( $pub ? 'لینک انتشار ثبت نشده' : '' ), $who( $it['task_id'] ), $it['published_at'] ? sap_jdate( $it['published_at'], 'short' ) : '', $pub ? 'منتشر شد' : 'منتشر نشد', $num( $tr['impr'] ?? null ), $num( $tr['clicks'] ?? null ), $num( $tr['kw_pos'] ?? null, true ), '', '', '', '', function_exists( 'sap_track_line' ) ? (string) sap_track_line( $tr ?: null, 'new' )['text'] : '', 'i' . (int) $it['id'] );
+			$month_of[] = $period;
+		}
+		foreach ( sap_updates( $pid, array( 'period' => $period ) ) as $u ) {
+			if ( 'cancelled' === $u['status'] ) {
+				continue;
+			}
+			$tr  = (array) ( $track[ 'u' . $u['id'] ] ?? array() );
+			$bf  = (array) ( $tr['before'] ?? array() );
+			$af  = (array) ( $tr['after'] ?? array() );
+			$rows[] = array( $label, 'آپدیت', $kinds[ sap_update_kind( $u ) ], $u['keyword'], $u['title'], rawurldecode( $u['url'] ), $who( $u['task_id'] ), $u['done_at'] ? sap_jdate( substr( $u['done_at'], 0, 10 ), 'short' ) : '', sap_update_statuses()[ $u['status'] ] ?? $u['status'], '', '', '', $num( $bf['pos'] ?? $u['rank_before'], true ), $num( $af['pos'] ?? null, true ), $num( $bf['clicks'] ?? $u['clicks_before'] ), $num( $af['clicks'] ?? null ), function_exists( 'sap_track_line' ) ? (string) sap_track_line( $tr ?: null, 'upd' )['text'] : '', 'u' . (int) $u['id'] );
+			$month_of[] = $period;
+		}
+	}
+	if ( ! $rows ) {
+		return '';
+	}
+	$head   = array( 'ماه', 'نوع', 'نوع صفحه', 'کلمه کلیدی', 'عنوان / صفحه', 'لینک', 'نویسنده / مسئول', 'تاریخ انتشار / آپدیت', 'وضعیت', 'نمایش از انتشار', 'کلیک از انتشار', 'رتبه کلمه اصلی', 'رتبه قبل از آپدیت', 'رتبه ۲۸ روز بعد', 'کلیک ۲۸ روز قبل', 'کلیک ۲۸ روز بعد', 'نتیجه', 'ID' );
+	$values = array_merge( array( array( 'آرشیو محتوای ماه‌های گذشته — این تب را سکان می‌نویسد و فقط برای دیدن است؛ تغییر در آن به پنل برنمی‌گردد. ماه جاری در تب Blog است.' ), $head ), $rows );
+	$hkey   = 'sap_arch_hash_' . $pid . '_' . md5( (string) $sheet );
+	$hash   = md5( wp_json_encode( $values ) );
+	if ( null === $tabs ) {
+		$tabs = sap_gs_tabs( $sheet );
+		if ( is_wp_error( $tabs ) ) {
+			return $tabs;
+		}
+	}
+	$had = isset( $tabs[ SAP_TAB_ARCHIVE ] );
+	if ( $had && get_option( $hkey ) === $hash ) {
+		return ''; // Nothing changed since the last write.
+	}
+	$aid = sap_gs_ensure_tab( $sheet, SAP_TAB_ARCHIVE, $tabs );
+	if ( is_wp_error( $aid ) ) {
+		return $aid;
+	}
+	$res = sap_gs_put_tab( $sheet, SAP_TAB_ARCHIVE, $values );
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	update_option( $hkey, $hash, false );
+	$n     = count( $values );
+	$fmt   = sap_gs_reset( $aid, array( 0 => 90, 1 => 90, 2 => 80, 3 => 170, 4 => 240, 5 => 260, 6 => 120, 7 => 110, 8 => 90, 9 => 90, 10 => 90, 11 => 90, 12 => 100, 13 => 100, 14 => 100, 15 => 100, 16 => 300, 17 => 60 ) );
+	$fmt[] = sap_gs_merge( $aid, 0, 1, 0, count( $head ) );
+	$fmt[] = sap_gs_fmt( $aid, 0, 1, 0, count( $head ), '#F3F0FF', '#5B4BB7', true );
+	$fmt[] = sap_gs_fmt( $aid, 1, 2, 0, count( $head ), '#20124D', '#FFFFFF', true );
+	$fmt[] = sap_gs_clip( $aid, 2, $n, 0, count( $head ) );
+	// One shade per month, so the months read apart; new and update marked by colour.
+	$band  = 0;
+	$start = 2;
+	foreach ( $month_of as $i => $period ) {
+		$next = $month_of[ $i + 1 ] ?? null;
+		if ( $next !== $period ) {
+			$fmt[] = sap_gs_fmt( $aid, $start, $i + 3, 0, 1, $band % 2 ? '#EDE7F6' : '#E3F2FD', '#000000', true );
+			$start = $i + 3;
+			++$band;
+		}
+		$fmt[] = sap_gs_fmt( $aid, $i + 2, $i + 3, 1, 2, 'آپدیت' === $rows[ $i ][1] ? '#FFF7EE' : '#E8F5E9', 'آپدیت' === $rows[ $i ][1] ? '#B85A0B' : '#1B5E20', true );
+	}
+	$fmt[] = array( 'updateSheetProperties' => array( 'properties' => array( 'sheetId' => $aid, 'gridProperties' => array( 'frozenRowCount' => 2 ) ), 'fields' => 'gridProperties.frozenRowCount' ) );
+	sap_gs_batch( $sheet, $fmt );
+	return sprintf( 'آرشیو محتوا (%s ردیف از %s ماه گذشته)', sap_num( count( $rows ) ), sap_num( count( $periods ) ) );
 }
 
 /* ---------------------------------------------------------------------------
@@ -1110,6 +1393,25 @@ function sap_project_sheet_create( $project, $existing = '' ) {
  */
 function sap_updates_write_sheet( $project ) {
 	$sheet = $project['sheet_id'];
+	if ( '' === (string) $sheet || ! sap_google_connected() || ! sap_google_has_sheets() ) {
+		return new WP_Error( 'sap_sheet', 'گوگل شیت پروژه متصل نیست.' );
+	}
+	if ( ! sap_sheet_lock( $project['id'] ) ) {
+		sap_cal_mark_dirty( $project['id'] );
+		return 'آپدیت محتوا: نوشتن قبلی هنوز تمام نشده؛ چند لحظه بعد خودکار نوشته می‌شود';
+	}
+	$res = sap_updates_write_sheet_locked( $project );
+	sap_sheet_unlock( $project['id'] );
+	return $res;
+}
+
+/**
+ * The «آپدیت محتوا» tab: every content update, newest month first. Read only —
+ * Sokan writes it and never reads it back (updates are edited in the panel or in
+ * the Blog tab), so one update is never edited in two places.
+ */
+function sap_updates_write_sheet_locked( $project ) {
+	$sheet = $project['sheet_id'];
 	$tabs  = null;
 	$sid   = sap_gs_ensure_tab( $sheet, SAP_TAB_UPDATES, $tabs );
 	if ( is_wp_error( $sid ) ) {
@@ -1119,12 +1421,7 @@ function sap_updates_write_sheet( $project ) {
 	$status = sap_update_statuses();
 	$kinds  = sap_update_kinds();
 	$head   = array( 'ماه', 'نوع صفحه', 'آدرس', 'صفحه', 'کلمه اصلی', 'کلمات فرعی', 'رتبه قبل', 'کلیک ۲۸ روز قبل', 'نمایش ۲۸ روز قبل', 'هدف آپدیت', 'دیدگاه مدیر سئو', 'برنامه آپدیت', 'تایتل پیشنهادی', 'لینک‌های داخلی و انکر', 'وضعیت', 'تاریخ انجام', 'نتیجه بعد از آپدیت', 'ID' );
-	// What Sokan wrote last time, per update: a cell is taken back only when the team
-	// changed it in this tab (so it never undoes an edit made in the Blog tab or the panel).
-	$snap_key = 'sap_updtab_' . $pid;
-	$snap     = get_option( $snap_key, array() );
-	$snap     = is_array( $snap ) ? $snap : array();
-	$cells    = function ( $u ) use ( $status ) {
+	$cells  = function ( $u ) use ( $status ) {
 		$b = (array) $u['brief'];
 		return array(
 			'keyword' => (string) $u['keyword'],
@@ -1135,59 +1432,9 @@ function sap_updates_write_sheet( $project ) {
 			'status'  => $status[ $u['status'] ] ?? $u['status'],
 		);
 	};
-	$old = sap_sheet_values( $sheet, SAP_TAB_UPDATES );
-	if ( ! is_wp_error( $old ) && count( (array) $old ) > 1 ) {
-		$col = array();
-		foreach ( (array) $old[0] as $ci => $h ) {
-			$col[ trim( (string) $h ) ] = $ci;
-		}
-		$by = array();
-		foreach ( sap_updates( $pid ) as $u ) {
-			$by[ 'u' . $u['id'] ]                                              = $u;
-			$by[ sap_norm_url( $u['url'] ) . '|' . sap_period_label( $u['period'] ) ] = $u;
-		}
-		$get = function ( $r, $name ) use ( $col ) {
-			return isset( $col[ $name ] ) ? trim( (string) ( $r[ $col[ $name ] ] ?? '' ) ) : null;
-		};
-		$st_back = array_flip( $status );
-		foreach ( array_slice( (array) $old, 1 ) as $r ) {
-			$id = (string) $get( $r, 'ID' );
-			$u  = $by[ $id ] ?? ( $by[ sap_norm_url( (string) $get( $r, 'آدرس' ) ) . '|' . (string) $get( $r, 'ماه' ) ] ?? null );
-			if ( ! $u ) {
-				continue;
-			}
-			$was  = (array) ( $snap[ $u['id'] ] ?? array() );
-			$now  = $cells( $u );
-			$b    = (array) $u['brief'];
-			$upd  = array();
-			$sent = array( 'keyword' => 'کلمه اصلی', 'goal' => 'هدف آپدیت', 'reason' => 'برنامه آپدیت', 'title' => 'تایتل پیشنهادی', 'links' => 'لینک‌های داخلی و انکر', 'status' => 'وضعیت' );
-			foreach ( $sent as $f => $name ) {
-				$v = $get( $r, $name );
-				if ( null === $v || ! array_key_exists( $f, $was ) || $v === (string) $was[ $f ] || $v === $now[ $f ] ) {
-					continue; // Column missing, never written, or not changed by the team.
-				}
-				if ( 'keyword' === $f && '' !== $v ) {
-					$upd['keyword'] = $v;
-				} elseif ( 'reason' === $f ) {
-					$upd['reason'] = $v;
-				} elseif ( in_array( $f, array( 'goal', 'title' ), true ) ) {
-					$b[ $f ]      = $v;
-					$upd['brief'] = $b;
-				} elseif ( 'links' === $f ) {
-					$upd['links'] = sap_cplan_links_parse( $project, $v );
-				} elseif ( 'status' === $f && isset( $st_back[ $v ] ) ) {
-					$upd['status'] = $st_back[ $v ];
-				}
-			}
-			if ( $upd ) {
-				sap_update_save( $upd, $u['id'] );
-			}
-		}
-	}
 	$track  = function_exists( 'sap_track_all' ) ? sap_track_all( $pid ) : array();
-	$values = array( $head );
+	$values = array( array( 'فقط برای دیدن — این تب را سکان می‌نویسد و تغییر در آن برنمی‌گردد. آپدیت‌ها را در پنل سکان یا بخش آپدیت تب Blog ویرایش کنید.' ), $head );
 	$kind_r = array();
-	$snap   = array();
 	$ups    = array_values( array_filter( sap_updates( $pid ), function ( $u ) {
 		return 'cancelled' !== $u['status'];
 	} ) );
@@ -1219,26 +1466,27 @@ function sap_updates_write_sheet( $project ) {
 			'u' . (int) $u['id'],
 		);
 		$kind_r[]          = sap_update_kind( $u );
-		$snap[ $u['id'] ] = $c;
 	}
 	$res = sap_gs_put_tab( $sheet, SAP_TAB_UPDATES, $values );
 	if ( is_wp_error( $res ) ) {
 		return $res;
 	}
-	update_option( $snap_key, $snap, false );
+	delete_option( 'sap_updtab_' . $pid ); // The read-back snapshot of older versions.
 	$n     = count( $values );
 	$kc    = array( 'cat' => '#EDE7F6', 'product' => '#E0F2F1', 'post' => '#E3F2FD', 'other' => '#F3F3F3' );
 	$fmt   = sap_gs_reset( $sid, array( 0 => 90, 1 => 90, 2 => 240, 3 => 180, 4 => 150, 5 => 200, 6 => 70, 7 => 90, 8 => 90, 9 => 240, 10 => 240, 11 => 300, 12 => 220, 13 => 260, 14 => 100, 15 => 90, 16 => 260, 17 => 60 ) );
-	$fmt[] = sap_gs_fmt( $sid, 0, 1, 0, 18, '#E69138', '#FFFFFF', true );
-	if ( $n > 1 ) {
-		$fmt[] = sap_gs_clip( $sid, 1, $n, 0, 18 );
+	$fmt[] = sap_gs_merge( $sid, 0, 1, 0, 18 );
+	$fmt[] = sap_gs_fmt( $sid, 0, 1, 0, 18, '#FFF3E0', '#B85A0B', true );
+	$fmt[] = sap_gs_fmt( $sid, 1, 2, 0, 18, '#E69138', '#FFFFFF', true );
+	if ( $n > 2 ) {
+		$fmt[] = sap_gs_clip( $sid, 2, $n, 0, 18 );
 		foreach ( $kind_r as $ri => $kk ) {
-			$fmt[] = sap_gs_fmt( $sid, $ri + 1, $ri + 2, 1, 2, $kc[ $kk ], '#000000', true );
+			$fmt[] = sap_gs_fmt( $sid, $ri + 2, $ri + 3, 1, 2, $kc[ $kk ], '#000000', true );
 		}
 	}
-	$fmt[] = array( 'updateSheetProperties' => array( 'properties' => array( 'sheetId' => $sid, 'gridProperties' => array( 'frozenRowCount' => 1 ) ), 'fields' => 'gridProperties.frozenRowCount' ) );
+	$fmt[] = array( 'updateSheetProperties' => array( 'properties' => array( 'sheetId' => $sid, 'gridProperties' => array( 'frozenRowCount' => 2 ) ), 'fields' => 'gridProperties.frozenRowCount' ) );
 	sap_gs_batch( $sheet, $fmt );
-	return sprintf( 'آپدیت محتوا (%s صفحه)', sap_num( $n - 1 ) );
+	return sprintf( 'آپدیت محتوا (%s صفحه، فقط خواندنی)', sap_num( $n - 2 ) );
 }
 
 /**
@@ -1251,10 +1499,15 @@ function sap_calendar_sync_sheet( $project ) {
 	if ( empty( $project['sheet_id'] ) || ! sap_google_connected() || ! sap_google_has_sheets() ) {
 		return '.';
 	}
+	if ( ! sap_sheet_lock( $project['id'], 2 ) ) {
+		sap_cal_mark_dirty( $project['id'] ); // Another write is running: this one follows in a minute.
+		return '؛ گوگل شیت چند لحظه بعد خودکار به‌روز می‌شود.';
+	}
 	$a = sap_calendar_write_sheet( $project );
-	$b = sap_updates_write_sheet( $project );
+	$b = sap_updates_write_sheet( sap_project( $project['id'] ) );
+	sap_sheet_unlock( $project['id'] );
 	if ( is_wp_error( $a ) || is_wp_error( $b ) ) {
 		return '؛ نوشتن در گوگل شیت ناموفق بود: ' . ( is_wp_error( $a ) ? $a->get_error_message() : $b->get_error_message() );
 	}
-	return ' و در تقویم گوگل شیت (تب Blog و «' . SAP_TAB_UPDATES . '») هم ثبت شد.';
+	return ' و در گوگل شیت (تب Blog و «' . SAP_TAB_UPDATES . '») هم ثبت شد.';
 }

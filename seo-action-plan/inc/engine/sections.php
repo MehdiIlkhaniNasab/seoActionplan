@@ -83,32 +83,39 @@ function sap_task_month_bound( $t ) {
 }
 
 /**
- * Move the open tasks of past months into the current month, and open tasks
- * whose deadline falls in a later month into that month.
+ * Move the open tasks of past months into the current month (with the update or
+ * article each one works on), the open updates and calendar articles of past
+ * months that have no task, and open tasks whose deadline falls in a later month
+ * into that month. What is carried keeps the month it came from («از آبان»):
+ * it shows in the new month but is not counted toward that month's commitment.
  *
- * @return int Tasks moved.
+ * @return int Tasks and items moved.
  */
 function sap_plan_roll_forward( $project ) {
 	global $wpdb;
 	$pid = (int) $project['id'];
 	$cur = sap_period_current( $pid );
-	$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('inbox','next','doing','waiting','review')", $pid, $cur ) ); // phpcs:ignore
+	$now = sap_now();
 	$n   = 0;
-	foreach ( $ids as $id ) {
-		$t = sap_task( (int) $id );
-		if ( ! $t || sap_task_month_bound( $t ) ) {
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, period, carried_from, recurring FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('inbox','next','doing','waiting','review','proposed')", $pid, $cur ) ); // phpcs:ignore
+	foreach ( (array) $rows as $r ) {
+		if ( sap_task_month_bound( array( 'recurring' => $r->recurring ) ) ) {
 			continue;
 		}
-		$wpdb->update( sap_table( 'tasks' ), array( 'period' => $cur, 'updated_at' => sap_now() ), array( 'id' => (int) $id ) ); // Direct: the deadline is kept on purpose.
+		$from = '' !== (string) $r->carried_from ? (string) $r->carried_from : (string) $r->period;
+		$wpdb->update( sap_table( 'tasks' ), array( 'period' => $cur, 'carried_from' => $from, 'updated_at' => $now ), array( 'id' => (int) $r->id ) ); // Direct: the deadline is kept on purpose.
+		sap_task_items_follow( (int) $r->id, $cur, $from );
 		++$n;
 	}
+	$n += sap_items_roll_forward( $pid, $cur );
 	// Open tasks whose deadline is in a later month than the one they sit in (made before
 	// «the deadline decides the month»): they move to their deadline's month.
-	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, period, due_date, recurring FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND period <> '' AND due_date IS NOT NULL AND status IN ('inbox','next','doing','waiting')", $pid ) ); // phpcs:ignore
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, period, due_date, recurring FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND period <> '' AND due_date IS NOT NULL AND status IN ('inbox','next','doing','waiting','proposed')", $pid ) ); // phpcs:ignore
 	foreach ( (array) $rows as $r ) {
 		$to = sap_period_of( $r->due_date, $pid );
 		if ( $to > $r->period && $to >= $cur && ! sap_task_month_bound( array( 'recurring' => $r->recurring ) ) ) {
-			$wpdb->update( sap_table( 'tasks' ), array( 'period' => $to, 'updated_at' => sap_now() ), array( 'id' => (int) $r->id ) );
+			$wpdb->update( sap_table( 'tasks' ), array( 'period' => $to, 'carried_from' => '', 'updated_at' => $now ), array( 'id' => (int) $r->id ) );
+			sap_task_items_follow( (int) $r->id, $to, '' );
 			++$n;
 		}
 	}
@@ -116,16 +123,187 @@ function sap_plan_roll_forward( $project ) {
 }
 
 /**
- * Carried over from an earlier month? (open, deadline before this month).
+ * Once per project after the upgrade to 0.37 (one item, one month):
+ *  - open tasks already carried into this month get their «از …» mark;
+ *  - an update or article whose open task sits in another month joins it;
+ *  - articles an old sheet sync made from update rows (the page is in the
+ *    updates, or the «links» are the update block's numbers) leave the calendar,
+ *    with their task when nobody started it;
+ *  - the sheet is rewritten soon, so past months move to the archive tab.
+ */
+function sap_v037_fix( $project ) {
+	global $wpdb;
+	$pid = (int) $project['id'];
+	$key = 'sap_fix037_' . $pid;
+	if ( get_option( $key ) ) {
+		return;
+	}
+	update_option( $key, sap_now(), false );
+	$cur = sap_period_current( $pid );
+	$now = sap_now();
+	// 1. Carried marks for open tasks already moved into this month.
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, due_date FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND period = %s AND carried_from = '' AND due_date IS NOT NULL AND status IN ('inbox','next','doing','waiting','review','proposed')", $pid, $cur ) ) as $r ) { // phpcs:ignore
+		$from = sap_period_of( $r->due_date, $pid );
+		if ( $from < $cur ) {
+			$wpdb->update( sap_table( 'tasks' ), array( 'carried_from' => $from ), array( 'id' => (int) $r->id ) );
+		}
+	}
+	// 2. Items join the month of their open task.
+	foreach ( array( 'updates' => "status IN ('planned','in_progress')", 'ideas' => "status = 'scheduled'" ) as $tb => $open ) {
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT i.id, i.period, t.period AS tp, t.carried_from AS tc FROM ' . sap_table( $tb ) . ' i JOIN ' . sap_table( 'tasks' ) . " t ON t.id = i.task_id WHERE i.project_id = %d AND i.$open AND t.status NOT IN ('done','dropped') AND t.period <> '' AND t.period <> i.period", $pid ) ); // phpcs:ignore
+		foreach ( (array) $rows as $r ) {
+			$wpdb->update( sap_table( $tb ), array( 'period' => $r->tp, 'carried_from' => (string) $r->tc, 'updated_at' => $now ), array( 'id' => (int) $r->id ) );
+		}
+	}
+	// 3. Fake articles from update rows.
+	sap_cplan_fake_ideas_cleanup( $pid );
+	// 4. Open items of past months into this one; then the sheet follows.
+	sap_plan_roll_forward( $project );
+	if ( '' !== (string) $project['sheet_id'] && function_exists( 'sap_cal_mark_dirty' ) ) {
+		sap_cal_mark_dirty( $pid );
+	}
+}
+
+/**
+ * Articles an old sheet sync made from update rows: from the sheet, and their
+ * keyword, title or link is a page of the updates, or a «link» / «anchor» is
+ * just a number (the update block's position and clicks read as links). They
+ * leave the calendar; their task goes too when nobody started it.
+ *
+ * @return int Articles removed.
+ */
+function sap_cplan_fake_ideas_cleanup( $pid ) {
+	$pages = array();
+	$urls  = array();
+	foreach ( sap_updates( $pid ) as $u ) {
+		if ( 'cancelled' === $u['status'] ) {
+			continue;
+		}
+		$pages[ sap_kw_key( $u['keyword'] ) ] = true;
+		$pages[ sap_kw_key( $u['title'] ) ]   = true;
+		$urls[ sap_norm_url( $u['url'] ) ]    = true;
+	}
+	unset( $pages[''], $urls[''] );
+	$numeric = function ( $v ) {
+		$v = trim( sap_norm_text( (string) $v ) );
+		return '' !== $v && (bool) preg_match( '/^[\d.,٫٬\s%]+$/u', $v );
+	};
+	$n = 0;
+	foreach ( sap_ideas( $pid, array( 'status' => array( 'scheduled', 'approved', 'new', 'published' ) ) ) as $i ) {
+		if ( 'sheet' !== $i['origin'] ) {
+			continue;
+		}
+		$fake = isset( $pages[ sap_kw_key( $i['keyword'] ) ] ) || isset( $urls[ sap_norm_url( $i['keyword'] ) ] ) || ( '' !== $i['published_url'] && isset( $urls[ sap_norm_url( $i['published_url'] ) ] ) );
+		foreach ( (array) $i['links'] as $l ) {
+			if ( isset( $urls[ sap_norm_url( (string) ( $l['url'] ?? '' ) ) ] ) || $numeric( $l['url'] ?? '' ) || $numeric( $l['anchor'] ?? '' ) ) {
+				$fake = true;
+			}
+		}
+		if ( ! $fake || ( 'published' === $i['status'] && '' !== $i['published_url'] && ! isset( $urls[ sap_norm_url( $i['published_url'] ) ] ) ) ) {
+			continue; // A real published article with its own link stays.
+		}
+		$t = $i['task_id'] ? sap_task( $i['task_id'] ) : null;
+		if ( $t && ! in_array( $t['status'], array( 'inbox', 'next', 'proposed', 'dropped' ), true ) ) {
+			continue; // Someone is working on it: leave it to them.
+		}
+		if ( $t && 'dropped' !== $t['status'] && ( '' !== $t['started_at'] || ( function_exists( 'sap_progress_own' ) && sap_progress_own( $t ) ) ) ) {
+			continue;
+		}
+		sap_idea_save( array( 'status' => 'rejected', 'task_id' => 0, 'source_note' => trim( $i['source_note'] . ' | ردیف آپدیت بود که به‌اشتباه مقاله جدید خوانده شده بود.', ' |' ) ), $i['id'] );
+		if ( $t ) {
+			sap_task_delete( $t['id'] );
+		}
+		++$n;
+	}
+	return $n;
+}
+
+/**
+ * Roll forward when a page shows the month, at most every fifteen minutes per
+ * project (the hourly job does it once a day as well).
+ */
+function sap_plan_roll_maybe( $project ) {
+	sap_v037_fix( $project );
+	$key = 'sap_rollchk_' . (int) $project['id'];
+	$cur = sap_period_current( (int) $project['id'] );
+	if ( get_transient( $key ) === $cur ) {
+		return 0;
+	}
+	set_transient( $key, $cur, 15 * MINUTE_IN_SECONDS );
+	return sap_plan_roll_forward( $project );
+}
+
+/**
+ * Open updates and calendar articles of past months (those without an open
+ * task; the others moved with their task) into the current month, marked with
+ * the month they came from.
+ *
+ * @return int Items moved.
+ */
+function sap_items_roll_forward( $pid, $cur ) {
+	global $wpdb;
+	$now = sap_now();
+	$n   = (int) $wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . " SET carried_from = IF(carried_from = '', period, carried_from), period = %s, updated_at = %s WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('planned','in_progress')", $cur, $now, $pid, $cur ) ); // phpcs:ignore
+	$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status = 'scheduled' ORDER BY period ASC, slot ASC, id ASC", $pid, $cur ) ); // phpcs:ignore
+	if ( $ids ) {
+		$slot = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(slot) FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period = %s AND status IN ('scheduled','published')", $pid, $cur ) ); // phpcs:ignore
+		foreach ( $ids as $id ) {
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'ideas' ) . " SET carried_from = IF(carried_from = '', period, carried_from), period = %s, slot = %d, updated_at = %s WHERE id = %d", $cur, ++$slot, $now, $id ) ); // phpcs:ignore
+			++$n;
+		}
+	}
+	return $n;
+}
+
+/**
+ * A task moved to another month: the update or calendar article it works on
+ * moves with it (one item, one month). Direct writes, so nothing loops.
+ */
+function sap_task_items_follow( $task_id, $period, $carried = '' ) {
+	global $wpdb;
+	if ( '' === (string) $period ) {
+		return;
+	}
+	$now = sap_now();
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . " SET period = %s, carried_from = %s, updated_at = %s WHERE task_id = %d AND period <> %s AND status IN ('planned','in_progress')", $period, $carried, $now, $task_id, $period ) ); // phpcs:ignore
+	$row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, project_id FROM ' . sap_table( 'ideas' ) . " WHERE task_id = %d AND period <> %s AND status = 'scheduled'", $task_id, $period ) ); // phpcs:ignore
+	if ( $row ) {
+		$slot = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(slot) FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period = %s AND status IN ('scheduled','published')", $row->project_id, $period ) ); // phpcs:ignore
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'ideas' ) . ' SET period = %s, carried_from = %s, slot = %d, updated_at = %s WHERE id = %d', $period, $carried, $slot + 1, $now, $row->id ) ); // phpcs:ignore
+	}
+}
+
+/**
+ * An update or calendar article moved to another month: its open task moves
+ * with it. Direct write, so nothing loops.
+ */
+function sap_item_task_follow( $task_id, $period, $carried = '' ) {
+	global $wpdb;
+	$t = '' !== (string) $period ? $wpdb->get_row( $wpdb->prepare( 'SELECT id, period, status, recurring FROM ' . sap_table( 'tasks' ) . ' WHERE id = %d', $task_id ) ) : null; // phpcs:ignore
+	if ( ! $t || (string) $t->period === (string) $period || in_array( $t->status, array( 'done', 'dropped' ), true ) || sap_task_month_bound( array( 'recurring' => $t->recurring ) ) ) {
+		return;
+	}
+	$wpdb->update( sap_table( 'tasks' ), array( 'period' => $period, 'carried_from' => (string) $carried, 'updated_at' => sap_now() ), array( 'id' => (int) $t->id ) );
+}
+
+/**
+ * Carried over from an earlier month?
  *
  * @return string Label of the month it came from, or ''.
  */
 function sap_task_carried_from( $t ) {
-	if ( in_array( $t['status'], array( 'done', 'dropped', 'someday' ), true ) || ! $t['due_date'] ) {
+	if ( 'dropped' === $t['status'] || '' === (string) ( $t['carried_from'] ?? '' ) ) {
 		return '';
 	}
-	$from = sap_period_of( $t['due_date'], $t['project_id'] );
-	return $from < (string) $t['period'] ? sap_period_label( $from ) : '';
+	return sap_period_label( $t['carried_from'] );
+}
+
+/**
+ * The «از آبان» label of a carried update or article ('' when it was planned for its month).
+ */
+function sap_item_carried_label( $item ) {
+	$c = (string) ( $item['carried_from'] ?? '' );
+	return '' !== $c ? 'از ' . sap_period_label( $c ) : '';
 }
 
 /**
@@ -164,6 +342,16 @@ function sap_section_map( $project, $period = '', $keep = null ) {
 	return array_values( $nodes );
 }
 
+/**
+ * A task saved into another month (its deadline moved, or the month was picked):
+ * the update or article it works on goes with it.
+ */
+add_action( 'sap_task_saved', function ( $before, $after ) {
+	if ( $before && $after && (string) $before['period'] !== (string) $after['period'] && ! in_array( $after['status'], array( 'done', 'dropped' ), true ) ) {
+		sap_task_items_follow( $after['id'], $after['period'], (string) $after['carried_from'] );
+	}
+}, 8, 2 );
+
 /* ---------------------------------------------------------------------------
  * Jobs and REST
  * ------------------------------------------------------------------------- */
@@ -177,6 +365,7 @@ add_action( 'sap_hourly', function () {
 			continue;
 		}
 		update_option( 'sap_roll_' . $p['id'], current_time( 'Y-m-d' ), false );
+		sap_v037_fix( $p );
 		sap_plan_roll_forward( $p );
 	}
 } );
@@ -223,10 +412,11 @@ function sap_task_similar( $project_id, $title, $exclude = 0, $limit = 5 ) {
 		return array();
 	}
 	$norm  = trim( preg_replace( '/\s+/u', ' ', sap_norm_text( mb_strtolower( (string) $title ) ) ) );
-	$since = gmdate( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS );
 	$out   = array();
-	foreach ( sap_tasks( array( 'project_id' => $project_id ) ) as $t ) {
-		if ( (int) $t['id'] === (int) $exclude || 'dropped' === $t['status'] || ( 'done' === $t['status'] && (string) $t['done_at'] < $since ) ) {
+	$full  = sap_can();
+	$me    = get_current_user_id();
+	foreach ( sap_task_similar_pool( $project_id ) as $t ) {
+		if ( (int) $t['id'] === (int) $exclude ) {
 			continue;
 		}
 		$same  = trim( preg_replace( '/\s+/u', ' ', sap_norm_text( mb_strtolower( $t['title'] ) ) ) ) === $norm;
@@ -239,7 +429,8 @@ function sap_task_similar( $project_id, $title, $exclude = 0, $limit = 5 ) {
 				'title'    => $t['title'],
 				'status'   => $t['status'],
 				'label'    => sap_task_statuses()[ $t['status'] ] ?? $t['status'],
-				'assignee' => sap_user_name( $t['assignee'] ),
+				// A project manager sees whose task it is only for their own work (as in their panel).
+				'assignee' => $full || (int) $t['assignee'] === $me || (int) $t['created_by'] === $me ? sap_user_name( $t['assignee'] ) : '',
 				'due'      => $t['due_date'] ? sap_jdate( $t['due_date'], 'day' ) : '',
 				'period'   => $t['period'] ? sap_period_label( $t['period'] ) : '',
 				'score'    => round( $score, 2 ),
@@ -252,6 +443,25 @@ function sap_task_similar( $project_id, $title, $exclude = 0, $limit = 5 ) {
 		return array( 'done' === $a['status'] ? 1 : 0, -$a['score'] ) <=> array( 'done' === $b['status'] ? 1 : 0, -$b['score'] );
 	} );
 	return array_slice( $out, 0, $limit );
+}
+
+/**
+ * The tasks a new title is compared with: open ones and those done in the last
+ * 60 days, titles only (one light query per request and project).
+ *
+ * @return array[] {id, title, status, assignee, created_by, due_date, period}
+ */
+function sap_task_similar_pool( $project_id ) {
+	static $cache = array();
+	$pid = (int) $project_id;
+	if ( ! isset( $cache[ $pid ] ) ) {
+		global $wpdb;
+		$since         = gmdate( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS );
+		$cache[ $pid ] = array_map( function ( $r ) {
+			return array( 'id' => (int) $r->id, 'title' => (string) $r->title, 'status' => (string) $r->status, 'assignee' => (int) $r->assignee, 'created_by' => (int) $r->created_by, 'due_date' => (string) $r->due_date, 'period' => (string) $r->period );
+		}, (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, title, status, assignee, created_by, due_date, period FROM ' . sap_table( 'tasks' ) . " WHERE project_id = %d AND status <> 'dropped' AND ( status <> 'done' OR done_at >= %s ) ORDER BY id DESC LIMIT 800", $pid, $since ) ) ); // phpcs:ignore
+	}
+	return $cache[ $pid ];
 }
 
 /**

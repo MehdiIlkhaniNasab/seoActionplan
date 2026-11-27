@@ -641,15 +641,17 @@ function sap_upd_approve( $project, $url, $period, $fields = array() ) {
 		return $defs[ $s ]['name'];
 	}, array_keys( $c['s'] ) ) ) : '';
 	$reason = trim( ( '' !== $goal ? 'هدف: ' . $goal . "\n\n" : '' ) . ( '' !== $todo ? "چه کار کنیم:\n" . $todo . "\n\n" : '' ) . ( $c ? 'چرا: ' . $c['why'] . "\n" : '' ) . ( $strs ? 'استراتژی: ' . $strs : '' ) );
-	$id     = sap_update_plan( $project, $url, $period, array( 'reason' => $reason, 'source' => 'strategy', 'priority' => $c && $c['score'] >= 60 ? 'high' : 'medium' ) );
-	if ( $id ) {
+	$r      = sap_update_plan_ex( $project, $url, $period, array( 'reason' => $reason, 'source' => 'strategy', 'priority' => $c && $c['score'] >= 60 ? 'high' : 'medium' ) );
+	if ( $r['id'] && 'new' === $r['state'] ) {
 		$data = array( 'reason' => $reason, 'secondary' => $sec, 'source' => 'strategy' );
 		if ( '' !== $kw ) {
 			$data['keyword'] = $kw;
 		}
-		sap_update_save( $data, $id );
+		sap_update_save( $data, $r['id'] );
+	} elseif ( $r['id'] && '' !== $kw && '' === (string) $r['update']['keyword'] ) {
+		sap_update_save( array( 'keyword' => $kw ), $r['id'] ); // The plan already there is kept; only a missing keyword is filled.
 	}
-	return $id;
+	return $r;
 }
 
 /**
@@ -797,8 +799,9 @@ add_action( 'rest_api_init', function () {
 					$fields[ $f ] = sanitize_textarea_field( (string) $req->get_param( $f ) );
 				}
 			}
-			sap_upd_approve( $p, $url, $period, $fields );
-			return array( 'ok' => true, 'msg' => 'به آپدیت‌های تقویم ' . sap_period_label( $period ) . ' اضافه شد' . sap_calendar_sync_sheet( sap_project( $p['id'] ) ) );
+			$r = sap_upd_approve( $p, $url, $period, $fields );
+			$note = sap_update_plan_note( $r, $period );
+			return array( 'ok' => true, 'msg' => ( '' !== $note ? $note : 'به آپدیت‌های تقویم ' . sap_period_label( $period ) . ' اضافه شد' ) . sap_calendar_sync_sheet( sap_project( $p['id'] ) ) );
 		} ),
 	) );
 	register_rest_route( $ns, '/upd/(?P<project>\d+)/ai', array(

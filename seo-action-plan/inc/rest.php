@@ -29,6 +29,20 @@ add_filter( 'rest_pre_dispatch', function ( $result, $server, $request ) {
 	return $result;
 }, 1, 3 );
 
+/**
+ * A request about one project: «the current month» is that project's month (its
+ * cycle day), not the site's, wherever a callee forgets to pass the project.
+ */
+add_filter( 'rest_request_before_callbacks', function ( $response, $handler, $request ) {
+	if ( 0 === strpos( (string) $request->get_route(), '/seoactionplan/v1/' ) ) {
+		$pid = absint( $request->get_param( 'project' ) ?: $request->get_param( 'project_id' ) );
+		if ( $pid ) {
+			sap_period_project( $pid );
+		}
+	}
+	return $response;
+}, 10, 3 );
+
 add_action( 'rest_api_init', function () {
 	$ns = 'seoactionplan/v1';
 
@@ -160,10 +174,12 @@ add_action( 'rest_api_init', function () {
 		'callback'            => function ( WP_REST_Request $req ) {
 			$type = sanitize_key( (string) $req->get_param( 'type' ) );
 			if ( ! sap_can() ) {
-				// Members: notes only on their own tasks.
-				$t = 'task' === $type ? sap_task( absint( $req->get_param( 'id' ) ) ) : null;
-				if ( ! $t || (int) $t['assignee'] !== get_current_user_id() || (int) $t['project_id'] !== absint( $req->get_param( 'project' ) ) ) {
-					return new WP_Error( 'sap_forbidden', 'فقط روی کارهای خودتان می‌توانید یادداشت بگذارید.', array( 'status' => 403 ) );
+				// Members: notes only on their own tasks; a project manager also on the tasks they made.
+				$t   = 'task' === $type ? sap_task( absint( $req->get_param( 'id' ) ) ) : null;
+				$me  = get_current_user_id();
+				$own = $t && ( (int) $t['assignee'] === $me || ( sap_is_pm() && (int) $t['created_by'] === $me ) );
+				if ( ! $own || (int) $t['project_id'] !== absint( $req->get_param( 'project' ) ) ) {
+					return new WP_Error( 'sap_forbidden', 'فقط روی کارهای خودتان (یا کارهایی که خودتان ساخته‌اید) می‌توانید یادداشت بگذارید.', array( 'status' => 403 ) );
 				}
 			}
 			$id   = sap_comment_add( absint( $req->get_param( 'project' ) ), $type, absint( $req->get_param( 'id' ) ), (string) $req->get_param( 'body' ) );
@@ -260,8 +276,8 @@ add_action( 'rest_api_init', function () {
 			$do = sanitize_key( (string) $req->get_param( 'do' ) );
 			switch ( $do ) {
 				case 'schedule':
-					sap_calendar_schedule( $idea['project_id'], array( $idea['id'] ), (string) $req->get_param( 'period' ) ?: sap_period_current() );
-					return array( 'ok' => true, 'msg' => 'به تقویم ' . sap_period_label( sap_period_sanitize( (string) $req->get_param( 'period' ) ?: sap_period_current() ) ) . ' اضافه شد' );
+					sap_calendar_schedule( $idea['project_id'], array( $idea['id'] ), (string) $req->get_param( 'period' ) ?: sap_period_current( $idea['project_id'] ) );
+					return array( 'ok' => true, 'msg' => 'به تقویم ' . sap_period_label( sap_period_sanitize( (string) $req->get_param( 'period' ) ?: sap_period_current( $idea['project_id'] ) ) ) . ' اضافه شد' );
 				case 'approve':
 					sap_idea_save( array( 'status' => 'approved' ), $idea['id'] );
 					return array( 'ok' => true, 'msg' => 'تأیید شد' );
@@ -597,8 +613,8 @@ add_action( 'rest_api_init', function () {
 			return new WP_Error( 'sap_task', 'عنوان کار خالی است.' );
 		}
 		$ctx = sanitize_key( (string) $req->get_param( 'context' ) );
-		$id  = sap_task_save( array( 'project_id' => $project['id'], 'title' => $title, 'notes' => sanitize_textarea_field( (string) $req->get_param( 'why' ) ) . "\n\n(از گفتگو با داده‌ها)", 'context' => array_key_exists( $ctx, sap_contexts() ) ? $ctx : 'content_update', 'status' => 'next', 'period' => sap_period_current(), 'effort' => max( 0.25, (float) $req->get_param( 'effort' ) ?: 1 ), 'url' => esc_url_raw( sap_full_url( $project, (string) $req->get_param( 'url' ) ) ), 'keyword' => sanitize_text_field( (string) $req->get_param( 'keyword' ) ), 'source' => 'ai' ) );
-		return array( 'id' => $id, 'msg' => 'به اکشن پلن ' . sap_period_label( sap_period_current() ) . ' اضافه شد.' );
+		$id  = sap_task_save( array( 'project_id' => $project['id'], 'title' => $title, 'notes' => sanitize_textarea_field( (string) $req->get_param( 'why' ) ) . "\n\n(از گفتگو با داده‌ها)", 'context' => array_key_exists( $ctx, sap_contexts() ) ? $ctx : 'content_update', 'status' => 'next', 'period' => sap_period_current( $project['id'] ), 'effort' => max( 0.25, (float) $req->get_param( 'effort' ) ?: 1 ), 'url' => esc_url_raw( sap_full_url( $project, (string) $req->get_param( 'url' ) ) ), 'keyword' => sanitize_text_field( (string) $req->get_param( 'keyword' ) ), 'source' => 'ai' ) );
+		return array( 'id' => $id, 'msg' => 'به اکشن پلن ' . sap_period_label( sap_period_current( $project['id'] ) ) . ' اضافه شد.' );
 	} );
 	$route( 'geo/prompts', function ( $project, $req ) {
 		$list = array();
@@ -768,6 +784,7 @@ add_action( 'rest_api_init', function () {
 			$force  = rest_sanitize_boolean( $req->get_param( 'force' ) );
 			$added  = 0;
 			$skip   = array();
+			$notes  = array();
 			foreach ( $urls as $u ) {
 				$reason = (string) $req->get_param( 'reason' );
 				$a      = null;
@@ -782,13 +799,20 @@ add_action( 'rest_api_init', function () {
 				if ( ! $reason ) {
 					$reason = sap_audit_calendar_reason( $a );
 				}
-				sap_update_plan( $project, $u, $period, array( 'reason' => $reason, 'source' => $source ) );
-				++$added;
+				$r = sap_update_plan_ex( $project, $u, $period, array( 'reason' => $reason, 'source' => $source ) );
+				if ( 'new' === $r['state'] ) {
+					++$added;
+				} else {
+					$notes[] = sap_update_plan_note( $r, $period );
+				}
+			}
+			if ( ! $added && $notes ) {
+				return array( 'ok' => true, 'msg' => implode( '؛ ', $notes ) . sap_calendar_sync_sheet( sap_project( $project['id'] ) ) );
 			}
 			if ( ! $added ) {
 				return new WP_Error( 'sap_update', 'طبق تحلیل، ' . ( 1 === count( $skip ) ? 'این صفحه' : 'این صفحات' ) . ' آپدیت محتوایی لازم ندارد؛ کارهای سریعش (تایتل، اسکیما، ویژگی‌ها…) در «پیشنهادها» است.' . ( 1 === count( $urls ) && ! $req->get_param( 'urls' ) ? ' اگر باز هم می‌خواهید، «به هر حال به تقویم اضافه شود» را بزنید.' : ' اگر باز هم می‌خواهید، تحلیل صفحه را باز کنید و «به هر حال به تقویم اضافه شود» را بزنید.' ), array( 'status' => 400 ) );
 			}
-			$msg = sprintf( '%s صفحه به بخش «آپدیت محتوا»ی تقویم %s اضافه شد', sap_num( $added ), sap_period_label( $period ) ) . ( $skip ? sprintf( '؛ %s صفحه رد شد چون طبق تحلیل آپدیت محتوایی لازم ندارد', sap_num( count( $skip ) ) ) : '' );
+			$msg = sprintf( '%s صفحه به بخش «آپدیت محتوا»ی تقویم %s اضافه شد', sap_num( $added ), sap_period_label( $period ) ) . ( $skip ? sprintf( '؛ %s صفحه رد شد چون طبق تحلیل آپدیت محتوایی لازم ندارد', sap_num( count( $skip ) ) ) : '' ) . ( $notes ? '؛ ' . implode( '؛ ', $notes ) : '' );
 			return array( 'ok' => true, 'msg' => $msg . sap_calendar_sync_sheet( sap_project( $project['id'] ) ) );
 		} ),
 	) );
@@ -1030,11 +1054,11 @@ add_action( 'rest_api_init', function () {
 					'notes'      => "چرا: این صفحات کلمه هدف و بازدید ندارند و بودجه خزش و اعتبار سایت را پخش می‌کنند. مسیر را برای صفحات مهم باز کنید.\n\nمراحل:\n۱. قبل از حذف، بک‌لینک و فروش هر صفحه را چک کنید.\n۲. صفحات 301 را با Rank Math › Redirections به مقصد ریدایرکت کنید.\n۳. صفحات 410 را حذف و در Rank Math وضعیت 410 بدهید.\n۴. لینک‌های داخلی به این صفحات را اصلاح و سایت‌مپ را بروز کنید.\n\n" . implode( "\n", $lines ),
 					'context'    => 'technical',
 					'status'     => 'next',
-					'period'     => sap_period_current(),
+					'period'     => sap_period_current( $pid ),
 					'effort'     => max( 1, round( count( $lines ) * 0.15, 1 ) ),
 					'source'     => 'manual',
 				) );
-				return array( 'ok' => true, 'id' => $tid, 'msg' => sprintf( 'کار «هرس محتوا» با %s صفحه به اکشن پلن %s اضافه شد', sap_num( count( $lines ) ), sap_period_label( sap_period_current() ) ) );
+				return array( 'ok' => true, 'id' => $tid, 'msg' => sprintf( 'کار «هرس محتوا» با %s صفحه به اکشن پلن %s اضافه شد', sap_num( count( $lines ) ), sap_period_label( sap_period_current( $pid ) ) ) );
 			}
 			$url = esc_url_raw( (string) $req->get_param( 'url' ) );
 			if ( '' === $url ) {
@@ -1103,7 +1127,7 @@ add_action( 'rest_api_init', function () {
 						'notes'      => $a['detail'],
 						'context'    => $ctx[ $a['rule'] ] ?? 'technical',
 						'status'     => 'next',
-						'period'     => sap_period_current(),
+						'period'     => sap_period_current( $a['project_id'] ),
 						'effort'     => 1,
 						'score'      => 'critical' === $a['severity'] ? 90 : 60,
 						'url'        => $a['url'],

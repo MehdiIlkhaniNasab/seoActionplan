@@ -279,6 +279,18 @@ function sap_step_sheets( $project ) {
 		$errors[] = $cal->get_error_message();
 	} else {
 		$logged = sap_log_published_content( $project, $cal['rows'], (string) ( $cal['tab'] ?? '' ) );
+		if ( 'blog' === ( $cal['layout'] ?? '' ) && SAP_TAB_BLOG === $cal['tab'] ) {
+			// The Blog tab holds the current month only: past articles come from Sokan (the archive tab is never read).
+			$have = array();
+			foreach ( $cal['rows'] as $r ) {
+				$have[ sap_kw_key( $r['keyword'] ) ] = true;
+			}
+			foreach ( sap_calendar_db_rows( $project['id'], sap_period_current( $project['id'] ) ) as $r ) {
+				if ( ! isset( $have[ sap_kw_key( $r['keyword'] ) ] ) ) {
+					$cal['rows'][] = $r;
+				}
+			}
+		}
 		sap_dataset_put( $project['id'], 'sheet_calendar', $cal, array( 'count' => count( $cal['rows'] ) ) );
 		$msgs[] = sprintf( 'تقویم محتوا: %s ردیف', sap_num( count( $cal['rows'] ) ) ) . ( $logged ? sprintf( ' (%s انتشار جدید در لاگ ثبت شد)', sap_num( $logged ) ) : '' ) . ( ! empty( $imported ) ? sprintf( ' · %s مقاله از شیت وارد تقویم ابزار شد', sap_num( $imported ) ) : '' );
 	}
@@ -312,7 +324,7 @@ function sap_log_published_content( $project, $rows, $tab = '' ) {
 			$had[ sap_norm_url( $r['url'] ) ] = true;
 		}
 	}
-	list( $start ) = sap_period_range( sap_period_current() );
+	list( $start ) = sap_period_range( sap_period_current( $project['id'] ), $project['id'] );
 	$focuses       = sap_focus_context( $project['id'] );
 	$n             = 0;
 	foreach ( $rows as $r ) {
