@@ -139,7 +139,7 @@ function sap_mind_analyze( $id ) {
 			continue;
 		}
 		$prev    = $old[ sap_norm_text( $t ) ] ?? array();
-		$check[] = array( 't' => mb_substr( $t, 0, 200 ), 'when' => in_array( $c['when'] ?? '', array( 'now', 'soon', 'later' ), true ) ? $c['when'] : 'soon', 'd' => ! empty( $prev['d'] ), 'task' => (int) ( $prev['task'] ?? 0 ) );
+		$check[] = array( 't' => mb_substr( $t, 0, 200 ), 'when' => in_array( $c['when'] ?? '', array( 'now', 'soon', 'later' ), true ) ? $c['when'] : 'soon', 'd' => ! empty( $prev['d'] ), 'task' => (int) ( $prev['task'] ?? 0 ), 'draft' => (string) ( $prev['draft'] ?? '' ) );
 	}
 	$all[ $i ]['result'] = array(
 		'checklist' => array_slice( $check, 0, 25 ),
@@ -154,8 +154,42 @@ function sap_mind_analyze( $id ) {
 }
 
 /**
- * Tick a checklist item, or turn it into a task of a project (managers and
- * project managers; a project manager's task waits for approval as usual).
+ * Set fields of a checklist item from where it is referenced ({n: note id, i:
+ * index, t: text}); the index is checked against the text, since a new reading
+ * may reorder the list.
+ */
+function sap_mind_item_mark( $from, $set ) {
+	$all = sap_mind_all();
+	$i   = sap_mind_find( $all, (string) ( $from['n'] ?? '' ) );
+	if ( null === $i || empty( $all[ $i ]['result']['checklist'] ) ) {
+		return;
+	}
+	$list = &$all[ $i ]['result']['checklist'];
+	$k    = (int) ( $from['i'] ?? -1 );
+	$t    = sap_norm_text( (string) ( $from['t'] ?? '' ) );
+	if ( ! isset( $list[ $k ] ) || ( '' !== $t && sap_norm_text( $list[ $k ]['t'] ) !== $t ) ) {
+		$k = -1;
+		foreach ( $list as $j => $c ) {
+			if ( sap_norm_text( $c['t'] ) === $t ) {
+				$k = $j;
+				break;
+			}
+		}
+	}
+	if ( $k < 0 ) {
+		return;
+	}
+	foreach ( $set as $f => $v ) {
+		$list[ $k ][ $f ] = $v;
+	}
+	unset( $list );
+	sap_mind_put( $all );
+}
+
+/**
+ * Tick a checklist item, or turn it into a task draft (managers and project
+ * managers): the draft waits under their task form, where they fill in the
+ * person, description and deadline.
  *
  * @return array|WP_Error
  */
@@ -170,15 +204,17 @@ function sap_mind_item( $id, $index, $do, $project_id = 0 ) {
 	if ( 'tick' === $do ) {
 		$item['d'] = ! $item['d'];
 	} elseif ( 'task' === $do ) {
-		if ( ! sap_can() && ! sap_is_pm() ) {
+		if ( ! sap_drafts_allowed() ) {
 			return new WP_Error( 'sap_mind', 'ساخت کار از این‌جا برای مدیر و مدیر پروژه است.', array( 'status' => 403 ) );
 		}
-		$r = sap_pm_propose( array( 'project_id' => $project_id, 'title' => $item['t'], 'notes' => '', 'context' => 'management', 'assignee' => get_current_user_id(), 'due_date' => 'now' === $item['when'] ? current_time( 'Y-m-d' ) : '' ) );
-		if ( is_wp_error( $r ) ) {
-			return $r;
+		if ( empty( $item['task'] ) && empty( $item['draft'] ) ) {
+			$d = sap_draft_save( '', array( 'title' => $item['t'], 'project_id' => $project_id ), array( 'n' => (string) $id, 'i' => (int) $index, 't' => $item['t'] ), $item['when'] );
+			if ( is_wp_error( $d ) ) {
+				return $d;
+			}
+			$item['draft'] = $d['id'];
 		}
-		$item['task'] = (int) $r;
-		$msg          = sap_can() ? 'به اکشن پلن پروژه اضافه شد.' : 'برای تأیید ثبت شد.';
+		$msg = 'به پیش‌نویس کارها رفت؛ در «ثبت کار جدید» رویش بزنید و مسئول، توضیحات و ددلاین را کامل کنید.';
 	}
 	unset( $item );
 	sap_mind_put( $all );

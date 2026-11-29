@@ -2414,12 +2414,14 @@
 			text.value = label(inp.value);
 			inp.type = 'hidden';
 			inp.parentNode.insertBefore(text, inp);
-			var field = { hidden: inp, text: text };
+			var field = { hidden: inp, text: text, initial: inp.value }; // initial: what a form reset goes back to (a hidden input keeps what was set).
 			inp._jdp = field;
 			text.addEventListener('click', function () { open(field); });
 			text.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(field); } if (e.key === 'Backspace' || e.key === 'Delete') { setVal(field, ''); } });
 		}
 		var scan = function (root) { (root || document).querySelectorAll('input[type="date"]').forEach(enhance); };
+		// Set a date field from code (a draft filling the form, a form reset): value and its Jalali label.
+		window.sapDateSet = function (inp, v) { if (inp && inp._jdp) { setVal(inp._jdp, v || ''); } else if (inp) { inp.value = v || ''; } };
 		scan();
 		new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('input[type="date"]')) { enhance(n); } else { scan(n); } } }); }); }).observe(document.body, { childList: true, subtree: true });
 		document.addEventListener('click', function (ev) {
@@ -3898,7 +3900,6 @@
 		var stateEl = root.querySelector('[data-sap-mind-state]');
 		var whenEl = root.querySelector('[data-sap-mind-when]');
 		var canTask = root.getAttribute('data-can-task') === '1';
-		var tpl = root.querySelector('[data-sap-mind-projects]');
 		var timer = null;
 		var saving = null;
 		var setState = function (t) { stateEl.textContent = t; };
@@ -3913,7 +3914,10 @@
 			var check = Object.keys(groups).filter(function (k) { return groups[k].length; }).map(function (k) {
 				return '<div class="sap-mind-g is-' + k + '"><h5>' + esc(when[k] || k) + '</h5><ul>' + groups[k].map(function (p) {
 					var c = p[0];
-					return '<li class="' + (c.d ? 'is-done' : '') + '"><label><input type="checkbox" data-sap-mind-tick="' + p[1] + '"' + (c.d ? ' checked' : '') + '><span>' + esc(c.t) + '</span></label>' + (c.task ? '<em class="sap-mind-made">✓ در کارها</em>' : (canTask && tpl ? '<button type="button" class="sap-linkbtn" data-sap-mind-mk="' + p[1] + '">به کار تبدیل کن</button>' : '')) + '</li>';
+					var made = c.task ? '<em class="sap-mind-made">✓ در کارها</em>'
+						: (c.draft ? '<a class="sap-mind-made is-draft" href="#drafts">در پیش‌نویس کارها</a>'
+						: (canTask ? '<button type="button" class="sap-linkbtn" data-sap-mind-mk="' + p[1] + '">به پیش‌نویس کار</button>' : ''));
+					return '<li class="' + (c.d ? 'is-done' : '') + '"><label><input type="checkbox" data-sap-mind-tick="' + p[1] + '"' + (c.d ? ' checked' : '') + '><span>' + esc(c.t) + '</span></label>' + made + '</li>';
 				}).join('') + '</ul></div>';
 			}).join('');
 			read.innerHTML =
@@ -3979,18 +3983,13 @@
 				return;
 			}
 			var mk = ev.target.closest('[data-sap-mind-mk]');
-			if (mk && tpl) {
-				var li = mk.closest('li');
-				if (li.querySelector('select')) { return; }
-				var wrap = document.createElement('span');
-				wrap.className = 'sap-mind-mkf';
-				wrap.innerHTML = '<select aria-label="پروژه">' + tpl.innerHTML + '</select><button type="button" class="sap-btn is-small is-primary">ثبت</button>';
-				mk.replaceWith(wrap);
-				wrap.querySelector('button').addEventListener('click', function () {
-					var b = this;
-					busy(b, '…');
-					post('mind', { do: 'task', id: cur.id, i: mk.getAttribute('data-sap-mind-mk'), project: wrap.querySelector('select').value }).then(function (r) { put(r.note); render(); toast(r.msg); }).catch(function (e) { idle(b); toast(e.message, true); });
-				});
+			if (mk && cur) {
+				// One click: the item waits as a task draft under the task form, to be completed there.
+				busy(mk, '…');
+				post('mind', { do: 'task', id: cur.id, i: mk.getAttribute('data-sap-mind-mk') }).then(function (r) {
+					put(r.note); render(); toast(r.msg);
+					if (window.sapDraftsRefresh) { window.sapDraftsRefresh(); }
+				}).catch(function (e) { idle(mk); toast(e.message, true); });
 			}
 		});
 		root.addEventListener('change', function (ev) {
@@ -4000,5 +3999,116 @@
 			post('mind', { do: 'tick', id: cur.id, i: tk.getAttribute('data-sap-mind-tick') }).then(function (r) { put(r.note); }).catch(function (e) { toast(e.message, true); tk.checked = !tk.checked; });
 		});
 		render();
+	})();
+	/* ---- Task drafts: half-made tasks completed in the task form ---- */
+	(function () {
+		var fields = ['title', 'notes', 'project_id', 'context', 'section', 'assignee', 'due_date', 'url', 'effort'];
+		var formOf = function () { return document.querySelector('form[data-sap-draft-form]'); };
+		var isField = function (el) { return el && (el.type !== 'hidden' || el._jdp); }; // A Jalali date field keeps its value in a hidden input.
+		var setField = function (form, name, v) {
+			var el = form.elements[name];
+			if (!isField(el) || v === undefined || v === null || v === '') { return; }
+			if (el._jdp && window.sapDateSet) { window.sapDateSet(el, String(v)); return; }
+			if (el.tagName === 'SELECT' && !Array.prototype.some.call(el.options, function (o) { return o.value === String(v); })) { return; }
+			el.value = String(v);
+			el.dispatchEvent(new Event('input', { bubbles: true }));
+			el.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		var banner = function (form, title) {
+			var b = form.querySelector('.sap-draft-on');
+			if (!title) { if (b) { b.remove(); } return; }
+			if (!b) {
+				b = document.createElement('div');
+				b.className = 'sap-draft-on';
+				b.setAttribute('role', 'status');
+				b.innerHTML = '<p></p><button type="button" class="sap-linkbtn" data-sap-draft-cancel>کنار بگذار</button>';
+				form.insertBefore(b, form.querySelector('input[type=hidden][data-sap-draft-id]').nextSibling);
+			}
+			b.querySelector('p').textContent = 'در حال تکمیل پیش‌نویس «' + title + '». بعد از ثبت، از پیش‌نویس‌ها برداشته می‌شود.';
+		};
+		var clear = function (form, root) {
+			form.reset();
+			Array.prototype.forEach.call(form.querySelectorAll('input[type=hidden]'), function (h) { if (h._jdp && window.sapDateSet) { window.sapDateSet(h, h._jdp.initial || ''); } });
+			form.querySelector('[data-sap-draft-id]').value = '';
+			form.classList.remove('is-drafting');
+			banner(form, '');
+			if (root) { root.querySelectorAll('.sap-draft.is-on').forEach(function (x) { x.classList.remove('is-on'); }); }
+		};
+		var fill = function (li, scroll) {
+			var form = formOf();
+			if (!form) { return; }
+			var root = li.closest('[data-sap-drafts]');
+			var f = {};
+			try { f = JSON.parse(li.getAttribute('data-f') || '{}'); } catch (e) { f = {}; }
+			var det = form.closest('details');
+			if (det) { det.open = true; }
+			clear(form, root);
+			setField(form, 'project_id', f.project_id); // First: the project decides the sections.
+			fields.forEach(function (k) { if (k !== 'project_id') { setField(form, k, f[k]); } });
+			form.querySelector('[data-sap-draft-id]').value = li.getAttribute('data-id');
+			form.classList.add('is-drafting');
+			banner(form, f.title || '');
+			li.classList.add('is-on');
+			if (scroll) { form.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+			// Straight to what is missing: the person, then the deadline, then the description.
+			var next = ['assignee', 'due_date', 'notes'].map(function (k) { return form.elements[k]; }).filter(function (el) { return el && (!el.value || el.value === '0'); })[0] || form.elements.title;
+			if (next) { setTimeout(function () { next.focus({ preventScroll: true }); }, scroll ? 350 : 0); }
+		};
+		var swap = function (root, html) {
+			var t = document.createElement('div');
+			t.innerHTML = html.trim();
+			var fresh = t.firstElementChild;
+			if (fresh) { root.replaceWith(fresh); }
+			return fresh;
+		};
+		window.sapDraftsRefresh = function () {
+			var root = document.querySelector('[data-sap-drafts]');
+			if (!root) { return; }
+			post('drafts', { do: 'list', mode: root.getAttribute('data-mode'), project: root.getAttribute('data-project') || 0 }).then(function (r) { swap(root, r.html); }).catch(function () {});
+		};
+		document.addEventListener('click', function (ev) {
+			var fb = ev.target.closest('[data-sap-draft-fill]');
+			if (fb) { fill(fb.closest('.sap-draft'), true); return; }
+			var cancel = ev.target.closest('[data-sap-draft-cancel]');
+			if (cancel) { clear(cancel.closest('form'), document.querySelector('[data-sap-drafts]')); return; }
+			var del = ev.target.closest('[data-sap-draft-del]');
+			if (del) {
+				var li = del.closest('.sap-draft');
+				var root = li.closest('[data-sap-drafts]');
+				var form = formOf();
+				busy(del, '');
+				post('drafts', { do: 'delete', id: li.getAttribute('data-id'), mode: root.getAttribute('data-mode'), project: root.getAttribute('data-project') || 0 }).then(function (r) {
+					if (form && form.querySelector('[data-sap-draft-id]').value === li.getAttribute('data-id')) { clear(form); }
+					swap(root, r.html); toast(r.msg);
+				}).catch(function (e) { idle(del); toast(e.message, true); });
+				return;
+			}
+			var save = ev.target.closest('[data-sap-draft-save]');
+			if (save) {
+				var form2 = formOf();
+				var root2 = save.closest('[data-sap-drafts]');
+				if (!form2) { return; }
+				var data = {};
+				fields.forEach(function (k) { var el = form2.elements[k]; if (isField(el)) { data[k] = el.value; } });
+				if (!String(data.title || '').trim()) { toast('برای پیش‌نویس دست‌کم عنوان کار را بنویسید.', true); if (form2.elements.title) { form2.elements.title.focus(); } return; }
+				busy(save, 'در حال نگه‌داشتن…');
+				post('drafts', { do: 'save', id: form2.querySelector('[data-sap-draft-id]').value, fields: data, mode: root2.getAttribute('data-mode'), project: root2.getAttribute('data-project') || 0 }).then(function (r) {
+					clear(form2);
+					swap(root2, r.html); toast(r.msg);
+				}).catch(function (e) { idle(save); toast(e.message, true); });
+				return;
+			}
+			var go = ev.target.closest('[data-sap-draft-go]');
+			if (go) {
+				var sel = go.parentNode.querySelector('[data-sap-draft-proj]');
+				if (sel && sel.value) { location.href = sel.value; }
+			}
+		});
+		// Opened from the desk with ?draft=…: fill the form with it.
+		var auto = document.querySelector('[data-sap-drafts][data-auto]:not([data-auto=""])');
+		if (auto) {
+			var li0 = auto.querySelector('.sap-draft[data-id="' + auto.getAttribute('data-auto') + '"]');
+			if (li0) { setTimeout(function () { fill(li0, true); }, 60); }
+		}
 	})();
 })();

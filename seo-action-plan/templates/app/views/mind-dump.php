@@ -15,9 +15,8 @@ $res     = $cur['result'] ?? null;
 $open_n  = $res ? count( array_filter( (array) $res['checklist'], function ( $c ) {
 	return empty( $c['d'] );
 } ) ) : 0;
-$can_t   = sap_can() || sap_is_pm();
+$can_t   = sap_drafts_allowed(); // Turns checklist items into task drafts.
 $when_l  = array( 'now' => 'امروز', 'soon' => 'این هفته', 'later' => 'بعداً' );
-$projects = $can_t ? sap_projects() : array();
 // The person's own notes, for switching between them without a request.
 $payload = array_map( function ( $n ) {
 	return array( 'id' => $n['id'], 'text' => $n['text'], 'at' => $n['at'], 'result' => $n['result'] );
@@ -54,8 +53,5 @@ $payload = array_map( function ( $n ) {
 		</div>
 		<div class="sap-mind-read" data-sap-mind-read aria-live="polite"></div>
 	</div>
-	<?php if ( $can_t ) : ?>
-		<template data-sap-mind-projects><?php foreach ( $projects as $p ) : ?><option value="<?php echo esc_attr( $p['id'] ); ?>"><?php echo esc_html( $p['name'] ); ?></option><?php endforeach; ?></template>
-	<?php endif; ?>
 	<script type="application/json" data-sap-mind-data><?php echo wp_json_encode( array( 'notes' => $payload, 'when' => $when_l ), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 </details>

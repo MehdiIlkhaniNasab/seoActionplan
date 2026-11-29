@@ -3358,3 +3358,46 @@ body.drawer-open .sap-drawer { opacity: 1; visibility: visible; transform: trans
 .sap-slot-carried li.is-done b { text-decoration: line-through; color: var(--muted); }
 .sap-slot-move { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--upd-soft); border: 1px solid color-mix(in srgb, var(--upd) 30%, transparent); }
 .sap-slot-move p { margin: 0; flex: 1; min-width: 220px; font-size: 13px; line-height: 1.8; color: var(--ink); }
+
+/* ---- Task drafts: slips from the notebook, completed in the task form ---- */
+.sap-drafts, form.is-drafting { --m-ink: #221E3D; --m-acc: #5B4BB7; --m-soft: #F1EFFA; --m-rule: #E8E5F3; --m-margin: #EFC7CF; }
+.sap-drafts { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--m-rule); }
+.sap-drafts.is-desk { margin: 0 0 18px; padding: 14px 16px; border: 1px solid #E4E1F2; border-radius: 16px; background: #fff; box-shadow: var(--shadow); }
+.sap-drafts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sap-drafts-head h3 { margin: 0; font-size: 14px; color: var(--m-ink); font-weight: 800; }
+.sap-drafts-head h3 em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--m-acc); background: var(--m-soft); padding: 1px 9px; border-radius: 99px; margin-inline-start: 4px; }
+.sap-drafts-hint, .sap-drafts-empty { margin: 4px 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.85; max-width: 72ch; }
+.sap-drafts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sap-draft { display: flex; align-items: center; gap: 6px; padding-inline-end: 6px; border-radius: 10px; background: #fff; border: 1px solid var(--m-rule); border-inline-start: 3px solid var(--m-margin); transition: border-color .15s, background-color .15s; }
+.sap-draft-main { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; text-align: start; padding: 9px 12px; margin: 0; background: none; border: 0; font: inherit; color: inherit; }
+button.sap-draft-main { cursor: pointer; }
+button.sap-draft-main:hover b { color: var(--m-acc); }
+button.sap-draft-main:focus-visible { outline: 2px solid var(--m-acc); outline-offset: -2px; border-radius: 8px; }
+.sap-draft-main b { font-size: 13.5px; font-weight: 700; color: var(--m-ink); line-height: 1.7; }
+.sap-draft-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sap-draft-meta i { font-style: normal; font-size: 11px; font-weight: 700; padding: 0 8px; border-radius: 6px; line-height: 1.9; }
+.sap-draft-when.is-now { background: #FDECEC; color: #B42318; }
+.sap-draft-when.is-soon { background: var(--m-soft); color: var(--m-acc); }
+.sap-draft-when.is-later { background: #F1F3F5; color: #5B6472; }
+.sap-draft-proj { background: #EEF4FF; color: #2C56B8; }
+.sap-draft-proj.is-other { background: #FFF3E0; color: #B85A0B; }
+.sap-draft-meta small { font-size: 11.5px; color: var(--muted); }
+.sap-draft-meta .sap-draft-have { color: #0F8A4B; font-weight: 600; }
+.sap-draft.is-on { border-color: var(--m-acc); border-inline-start-color: var(--m-acc); background: var(--m-soft); }
+.sap-draft-del { flex: none; opacity: .5; }
+.sap-draft-del:hover, .sap-draft-del:focus-visible { opacity: 1; }
+.sap-draft-go { display: flex; gap: 6px; align-items: center; flex: none; }
+.sap-draft-go select { max-width: 170px; padding: 4px 8px; font-size: 12.5px; }
+form.is-drafting { outline: 2px solid var(--m-acc); outline-offset: 10px; border-radius: 4px; }
+.sap-draft-on { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--m-soft); border-inline-start: 3px solid var(--m-acc); animation: sap-draft-in .18s ease-out; }
+.sap-draft-on p { margin: 0; font-size: 13px; line-height: 1.8; color: var(--m-ink); }
+@keyframes sap-draft-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sap-draft-on { animation: none; } .sap-draft { transition: none; } }
+.sap-mind-made.is-draft { color: var(--m-acc); text-decoration: none; }
+.sap-mind-made.is-draft:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+	.sap-draft { flex-wrap: wrap; }
+	.sap-draft-go { width: 100%; padding: 0 12px 10px; }
+	.sap-draft-go select { flex: 1; max-width: none; }
+}
+.sap-capture-drafts { font-style: normal; font-size: 11.5px; font-weight: 700; color: #5B4BB7; background: #F1EFFA; padding: 1px 9px; border-radius: 99px; margin-inline-start: 6px; }

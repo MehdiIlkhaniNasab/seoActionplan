@@ -83,8 +83,9 @@ foreach ( $mine as $t ) {
 			}
 		}
 		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-sap-secmap="<?php echo esc_attr( wp_json_encode( $sec_map, JSON_UNESCAPED_UNICODE ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-sap-draft-form data-sap-secmap="<?php echo esc_attr( wp_json_encode( $sec_map, JSON_UNESCAPED_UNICODE ) ); ?>">
 			<?php sap_form_fields( 'sap_pm_task' ); ?>
+			<input type="hidden" name="draft_id" value="" data-sap-draft-id>
 			<div class="sap-grid-2">
 				<label>پروژه<select name="project_id" required><?php foreach ( $projects as $p ) : ?><option value="<?php echo esc_attr( $p['id'] ); ?>"><?php echo esc_html( $p['name'] ); ?></option><?php endforeach; ?></select></label>
 				<label>نوع کار<select name="context"><?php foreach ( sap_contexts() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></label>
@@ -110,6 +111,7 @@ foreach ( $mine as $t ) {
 			<?php sap_view( 'checklist-field', array( 'items' => array() ) ); ?>
 			<div class="sap-form-foot"><button class="sap-btn is-primary" type="submit"><?php echo sap_icon( 'check', 15 ); // phpcs:ignore ?>ثبت برای تأیید</button></div>
 		</form>
+		<?php sap_view( 'task-drafts', array( 'mode' => 'form' ) ); ?>
 	</section>
 
 	<div class="sap-pm-side">

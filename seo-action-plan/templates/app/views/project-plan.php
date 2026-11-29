@@ -248,10 +248,13 @@ endif;
 </section>
 
 <?php $new_due = isset( $_GET['new_due'] ) ? (string) sap_parse_date( sanitize_text_field( wp_unslash( $_GET['new_due'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification ?>
-<details class="sap-panel sap-capture" id="capture" <?php echo '' !== $new_due ? 'open' : ''; ?>>
-	<summary><?php echo sap_icon( 'plus' ); // phpcs:ignore ?>ثبت کار جدید (Capture)</summary>
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-project="<?php echo esc_attr( $pid ); ?>">
+<?php $draft_q = isset( $_GET['draft'] ) ? sanitize_key( wp_unslash( $_GET['draft'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification ?>
+<details class="sap-panel sap-capture" id="capture" <?php echo '' !== $new_due || '' !== $draft_q ? 'open' : ''; ?>>
+	<?php $n_drafts = sap_drafts_allowed() ? count( sap_drafts_all() ) : 0; ?>
+	<summary><?php echo sap_icon( 'plus' ); // phpcs:ignore ?>ثبت کار جدید (Capture)<?php if ( $n_drafts ) : ?> <em class="sap-capture-drafts"><?php echo esc_html( sap_num( $n_drafts ) ); ?> پیش‌نویس</em><?php endif; ?></summary>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-form" data-sap-brief-form data-sap-dupcheck data-sap-draft-form data-project="<?php echo esc_attr( $pid ); ?>">
 		<?php sap_form_fields( 'sap_task_save', array( 'project_id' => $pid, '_return' => $here ) ); ?>
+		<input type="hidden" name="draft_id" value="" data-sap-draft-id>
 		<input type="hidden" name="project_id_brief" value="<?php echo esc_attr( $pid ); ?>" data-sap-brief-project>
 		<div class="sap-grid-3">
 			<label class="is-wide">عنوان کار<input type="text" name="title" required autocomplete="off" placeholder="مثلاً: کیورد ریسرچ زیرکلاستر اسکوتر برقی بچگانه"></label>
@@ -277,6 +280,7 @@ endif;
 			<button class="sap-btn is-primary" type="submit">ثبت کار</button>
 		</div>
 	</form>
+	<?php sap_view( 'task-drafts', array( 'mode' => 'form', 'project_id' => $pid, 'auto' => $draft_q ) ); ?>
 </details>
 
 <div class="sap-bulkbar" data-sap-bulkbar>

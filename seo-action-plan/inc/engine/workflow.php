@@ -648,6 +648,9 @@ add_action( 'admin_post_sap_pm_task', function () {
 		'section'    => sap_post( 'section' ),
 		'dup_ok'     => sap_post( 'dup_ok' ),
 	) );
+	if ( ! is_wp_error( $r ) && $r && '' !== (string) sap_post( 'draft_id' ) ) {
+		sap_draft_done( sanitize_key( (string) sap_post( 'draft_id' ) ), (int) $r ); // Completed from a draft.
+	}
 	sap_back( sap_url( 'pm' ), is_wp_error( $r ) ? $r->get_error_message() : ( sap_can() ? 'کار ثبت و واگذار شد.' : 'کار ثبت شد و بعد از تأیید مدیر سئو به مسئول واگذار می‌شود.' ), ! is_wp_error( $r ) );
 } );
 

@@ -48,6 +48,7 @@ $att   = function ( $list ) {
 </header>
 
 <?php sap_view( 'mind-dump' ); // Private notebook: only this person sees it. ?>
+<?php sap_view( 'task-drafts', array( 'mode' => 'desk' ) ); // Their own half-made tasks. ?>
 
 
 <div class="sap-desk-stats">
