@@ -674,8 +674,8 @@ function sap_url_crawl_state( $project_id, $url ) {
 	static $cache = array();
 	if ( ! isset( $cache[ $project_id ] ) ) {
 		$map = array();
-		foreach ( (array) ( sap_dataset_payload( $project_id, 'crawl' )['rows'] ?? array() ) as $r ) {
-			$map[ sap_norm_url( $r['url'] ) ] = $r['code'] >= 400 ? ( in_array( $r['code'], array( 404, 410 ), true ) ? 'gone' : 'error' ) : ( $r['code'] >= 300 ? 'redirect' : ( $r['idx'] ? 'ok' : 'noindex' ) );
+		foreach ( sap_crawl_by_url( (array) ( sap_dataset_payload( $project_id, 'crawl' )['rows'] ?? array() ) ) as $k => $r ) {
+			$map[ $k ] = $r['code'] >= 400 ? ( in_array( (int) $r['code'], array( 404, 410 ), true ) ? 'gone' : 'error' ) : ( $r['code'] >= 300 ? 'redirect' : ( ! empty( $r['idx'] ) ? 'ok' : 'noindex' ) );
 		}
 		foreach ( (array) ( sap_dataset_payload( $project_id, 'site_redirects' )['items'] ?? array() ) as $it ) {
 			if ( $it['on'] && $it['src_url'] && empty( $it['src_live'] ) ) {

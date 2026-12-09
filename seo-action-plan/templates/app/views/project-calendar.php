@@ -57,14 +57,8 @@ $own_upd  = count( array_filter( $updates, function ( $u ) {
 $udone    = count( array_filter( $updates, function ( $u ) {
 	return 'done' === $u['status'];
 } ) );
-$task_l   = function ( $tid ) {
-	$t = $tid ? sap_task( $tid ) : null;
-	if ( ! $t ) {
-		return '<span class="sap-muted">هنوز کار نشده</span>';
-	}
-	$st = sap_task_state_chip( $t );
-	return '<span class="sap-chip ' . esc_attr( $st[1] ) . '">' . esc_html( $st[0] ) . '</span> <small>' . esc_html( sap_user_name( $t['assignee'] ) ?: 'بدون مسئول' ) . '</small>';
-};
+// The tasks of every row in one query (each row shows its person and status).
+$row_tasks = sap_tasks_by_ids( array_merge( array_column( $items, 'task_id' ), array_column( $updates, 'task_id' ) ) );
 // One editable cell: shown text, the raw value to edit and how to edit it.
 $cell     = function ( $field, $value, $shown = null, $type = 'text', $attrs = '' ) {
 	$shown = null === $shown ? esc_html( (string) $value ) : $shown;
@@ -99,8 +93,8 @@ $links_html = function ( $links ) use ( $pid, &$dead_links ) {
 // Who does the row and where its task stands: the same task as the action plan.
 $tusers   = sap_team_users();
 $tflow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال انجام', 'waiting' => 'در انتظار', 'done' => 'انجام شد' );
-$task_ctl = function ( $tid ) use ( $tusers, $tflow ) {
-	$t  = $tid ? sap_task( $tid ) : null;
+$task_ctl = function ( $tid ) use ( $tusers, $tflow, $row_tasks ) {
+	$t  = $row_tasks[ (int) $tid ] ?? null;
 	$st = $t ? $t['status'] : '';
 	ob_start();
 	?>
@@ -233,8 +227,8 @@ $jd       = function ( $ymd ) {
 						<?php $cell( 'published_url', rawurldecode( $it['published_url'] ), $it['published_url'] ? '<bdi dir="ltr" class="sap-sc-url">' . esc_html( sap_short_url( $it['published_url'], 30 ) ) . '</bdi>' : '', 'url' ); ?>
 						<?php $cell( 'published_at', $jd( $it['published_at'] ), $it['published_at'] ? esc_html( $jd( $it['published_at'] ) ) : ( $is_pub ? '<span class="sap-sc-warn">تاریخ ثبت نشده</span>' : '' ), 'date' ); ?>
 						<td class="sap-sc is-ro"><span class="sap-muted sap-small">محتوای جدید</span></td>
-						<?php $it_t = $it['task_id'] ? sap_task( $it['task_id'] ) : null; ?>
-						<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"><?php echo esc_html( $res['text'] ); ?></span><?php elseif ( ( $is_pub || ( $it_t && 'done' === $it_t['status'] ) ) && ! $it['published_url'] ) : ?><span class="sap-sc-warn" title="بدون لینک، نتیجه این مقاله سنجیده نمی‌شود و در آرشیو هم بی‌لینک می‌ماند">لینک انتشار ثبت نشده</span><?php else : ?><span class="sap-muted sap-small">بعد از انتشار</span><?php endif; ?></td>
+						<?php $it_t = $row_tasks[ (int) $it['task_id'] ] ?? null; ?>
+						<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"<?php echo ! empty( $res['detail'] ) ? ' title="' . esc_attr( $res['detail'] ) . '"' : ''; ?>><?php echo esc_html( $res['text'] ); ?></span><?php elseif ( ( $is_pub || ( $it_t && 'done' === $it_t['status'] ) ) && ! $it['published_url'] ) : ?><span class="sap-sc-warn" title="بدون لینک، نتیجه این مقاله سنجیده نمی‌شود و در آرشیو هم بی‌لینک می‌ماند">لینک انتشار ثبت نشده</span><?php else : ?><span class="sap-muted sap-small">بعد از انتشار</span><?php endif; ?></td>
 						<?php echo $task_ctl( $it['task_id'] ); // phpcs:ignore ?>
 						<td class="sap-sc-act">
 							<button type="button" class="sap-icon-btn" data-sap-sr-more aria-expanded="false" title="جزئیات"><?php echo sap_icon( 'list', 14 ); // phpcs:ignore ?></button>
@@ -289,7 +283,7 @@ $jd       = function ( $ymd ) {
 								<?php if ( null !== $u['kw_pos_before'] ) : ?><small class="sap-muted">کلمه اصلی <?php echo esc_html( sap_num( $u['kw_pos_before'], 1 ) ); ?></small><?php endif; ?>
 								<?php if ( null !== $u['impr_before'] ) : ?><small class="sap-muted"><?php echo esc_html( sap_num( $u['impr_before'] ) ); ?> نمایش</small><?php endif; ?>
 							</td>
-							<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"><?php echo esc_html( $res['text'] ); ?></span><?php else : ?><span class="sap-muted sap-small"><?php echo $done ? 'در حال سنجش' : 'بعد از انجام'; ?></span><?php endif; ?></td>
+							<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"<?php echo ! empty( $res['detail'] ) ? ' title="' . esc_attr( $res['detail'] ) . '"' : ''; ?>><?php echo esc_html( $res['text'] ); ?></span><?php else : ?><span class="sap-muted sap-small"><?php echo $done ? 'در حال سنجش' : 'بعد از انجام'; ?></span><?php endif; ?></td>
 							<?php echo $task_ctl( $u['task_id'] ); // phpcs:ignore ?>
 							<td class="sap-sc-act">
 								<button type="button" class="sap-icon-btn" data-sap-sr-more aria-expanded="false" title="جزئیات و بریف"><?php echo sap_icon( 'list', 14 ); // phpcs:ignore ?></button>

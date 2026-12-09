@@ -203,11 +203,20 @@ function sap_google_request( $method, $url, $body = null, $timeout = 60 ) {
 		// An empty PHP array would be sent as "[]"; Google wants an object ("{}").
 		$args['body'] = wp_json_encode( array() === $body ? new stdClass() : $body );
 	}
-	$res = sap_http( $url, $args );
+	// A connection that drops half-way (SSL_read, reset) or a busy Google (429 / 5xx) is
+	// tried again twice after a short pause; a timeout is not (it would only double the wait).
+	for ( $try = 0; ; $try++ ) {
+		$res  = sap_http( $url, $args );
+		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+		$flap = is_wp_error( $res ) ? sap_net_transient( $res ) : ( 429 === $code || $code >= 500 );
+		if ( ! $flap || $try >= 2 ) {
+			break;
+		}
+		sleep( $try + 1 );
+	}
 	if ( is_wp_error( $res ) ) {
 		return new WP_Error( 'sap_google_net', 'اتصال به گوگل ناموفق بود: ' . sap_net_error( $res, 'گوگل' ) );
 	}
-	$code = wp_remote_retrieve_response_code( $res );
 	$data = json_decode( wp_remote_retrieve_body( $res ), true );
 	if ( 401 === $code ) {
 		delete_transient( 'sap_google_access_token' );

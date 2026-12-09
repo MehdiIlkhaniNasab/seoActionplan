@@ -115,9 +115,13 @@ function sap_keymap_hydrate( $row ) {
  * The keyword map of a project, keyed by normalized URL.
  */
 function sap_keymap( $project_id, $refresh = false ) {
-	static $cache = array();
+	static $cache = array(), $bumped = array();
 	if ( ! $refresh && isset( $cache[ $project_id ] ) ) {
 		return $cache[ $project_id ];
+	}
+	if ( $refresh && empty( $bumped[ $project_id ] ) ) {
+		$bumped[ $project_id ] = true;
+		update_option( 'sap_keymap_ver_' . (int) $project_id, time(), false ); // Cached link verdicts follow the map.
 	}
 	global $wpdb;
 	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . sap_table( 'keymap' ) . ' WHERE project_id = %d ORDER BY id ASC', $project_id ) ); // phpcs:ignore

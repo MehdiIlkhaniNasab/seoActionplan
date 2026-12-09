@@ -75,6 +75,23 @@ function sap_task( $id ) {
 }
 
 /**
+ * Several tasks by id in one query: id => task.
+ */
+function sap_tasks_by_ids( $ids ) {
+	global $wpdb;
+	$ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $ids ) ) ) );
+	if ( ! $ids ) {
+		return array();
+	}
+	$out = array();
+	foreach ( (array) $wpdb->get_results( 'SELECT * FROM ' . sap_table( 'tasks' ) . ' WHERE id IN (' . implode( ',', $ids ) . ')' ) as $row ) { // phpcs:ignore
+		$t               = sap_task_hydrate( $row );
+		$out[ $t['id'] ] = $t;
+	}
+	return $out;
+}
+
+/**
  * Query tasks.
  *
  * @param array $args project_id, period, status (string|array), assignee, focus_id, context.

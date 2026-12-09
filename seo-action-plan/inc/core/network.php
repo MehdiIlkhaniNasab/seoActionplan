@@ -92,10 +92,22 @@ function sap_net_error( $error, $service = '' ) {
 	if ( false !== strpos( $msg, 'cURL error 28' ) ) {
 		return 'مهلت اتصال تمام شد (شبکه کند یا مسدود). دوباره امتحان کنید.' . ( $service ? ' سرویس: ' . $service : '' );
 	}
-	if ( false !== strpos( $msg, 'cURL error 6' ) ) {
+	if ( false !== strpos( $msg, 'cURL error 6:' ) ) {
 		return 'نام دامنه پیدا نشد؛ اینترنت سرور یا آدرس را بررسی کنید.';
 	}
+	if ( sap_net_transient( $msg ) ) {
+		return 'اتصال وسط کار قطع شد (شبکه یا پروکسی ناپایدار است)؛ سه بار امتحان شد. کمی بعد دوباره امتحان کنید.' . ( $service ? ' سرویس: ' . $service : '' );
+	}
 	return $msg;
+}
+
+/**
+ * A connection that broke half-way and is worth trying again: reset, SSL read /
+ * handshake cut, empty reply, partial transfer (not a timeout or a bad address).
+ */
+function sap_net_transient( $error ) {
+	$msg = is_wp_error( $error ) ? $error->get_error_message() : (string) $error;
+	return (bool) preg_match( '/cURL error (7|16|18|35|52|55|56|92):|SSL_ERROR_SYSCALL|Connection reset|Empty reply/i', $msg );
 }
 
 /**

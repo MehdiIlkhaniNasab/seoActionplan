@@ -58,16 +58,10 @@ function sap_calendar_months( $project_id ) {
  * Months shown in the sheet: months with articles or with content updates.
  */
 function sap_calendar_sheet_months( $project_id ) {
-	$periods = array_keys( sap_calendar_months( $project_id ) );
-	foreach ( sap_updates( $project_id ) as $u ) {
-		if ( '' !== (string) $u['period'] && 'cancelled' !== $u['status'] ) {
-			$periods[] = $u['period'];
-		}
-	}
-	$periods = array_values( array_unique( $periods ) );
-	sort( $periods );
-	$out = array();
-	foreach ( $periods as $i => $p ) {
+	global $wpdb;
+	$periods = $wpdb->get_col( $wpdb->prepare( 'SELECT period FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period <> '' AND status IN ('scheduled','published') UNION SELECT period FROM " . sap_table( 'updates' ) . " WHERE project_id = %d AND period <> '' AND status <> 'cancelled' ORDER BY period ASC", $project_id, $project_id ) ); // phpcs:ignore
+	$out     = array();
+	foreach ( array_values( array_unique( $periods ) ) as $i => $p ) {
 		$out[ $p ] = 'M' . ( $i + 1 );
 	}
 	return $out;
@@ -652,25 +646,38 @@ function sap_calendar_import_sheet( $project, $items, $tab = SAP_TAB_BLOG ) {
 	}
 	$pid    = $project['id'];
 	$snap   = sap_blog_snap( $project );
-	$by_id  = array();
-	$known  = array(); // Keyword keys and URLs that already have a place.
-	foreach ( sap_ideas( $pid ) as $i ) {
-		$by_id[ (int) $i['id'] ] = $i;
-		if ( 'rejected' !== $i['status'] ) {
-			$known[ sap_kw_key( $i['keyword'] ) ] = true;
-			if ( '' !== $i['published_url'] ) {
-				$known[ sap_norm_url( $i['published_url'] ) ] = true;
-			}
-		}
+	global $wpdb;
+	$by_id = array();
+	$known = array(); // Keyword keys and URLs that already have a place.
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT keyword, published_url FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND status <> 'rejected'", $pid ) ) as $r ) { // phpcs:ignore
+		$known[ sap_kw_key( (string) $r->keyword ) ]       = true;
+		$known[ sap_norm_url( (string) $r->published_url ) ] = true;
 	}
-	foreach ( sap_updates( $pid ) as $u ) {
-		if ( 'cancelled' !== $u['status'] ) {
-			$known[ sap_kw_key( $u['keyword'] ) ] = true;
-			$known[ sap_kw_key( $u['title'] ) ]   = true;
-			$known[ sap_norm_url( $u['url'] ) ]   = true;
-		}
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT keyword, title, url FROM ' . sap_table( 'updates' ) . " WHERE project_id = %d AND status <> 'cancelled'", $pid ) ) as $r ) { // phpcs:ignore
+		$known[ sap_kw_key( (string) $r->keyword ) ] = true;
+		$known[ sap_kw_key( (string) $r->title ) ]   = true;
+		$known[ sap_norm_url( (string) $r->url ) ]   = true;
 	}
 	unset( $known[''] );
+	// Only the articles the sheet names (by ID) or Sokan wrote there last time are loaded.
+	$want = array();
+	foreach ( $items as $it ) {
+		if ( $it['id'] && 'update' !== $it['kind'] ) {
+			$want[] = (int) $it['id'];
+		}
+	}
+	foreach ( array_keys( $snap ) as $k ) {
+		if ( 'i' === $k[0] ) {
+			$want[] = (int) substr( $k, 1 );
+		}
+	}
+	$want = array_values( array_unique( array_filter( $want ) ) );
+	if ( $want ) {
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . sap_table( 'ideas' ) . ' WHERE project_id = %d AND id IN (' . implode( ',', $want ) . ')', $pid ) ) as $row ) { // phpcs:ignore
+			$i                       = sap_idea_hydrate( $row );
+			$by_id[ (int) $i['id'] ] = $i;
+		}
+	}
 	// M-label => period as last written by the tool.
 	$months = (array) ( $project['options']['calendar_labels'][ $project['sheet_id'] ] ?? array() );
 	$max_m  = max( array_column( $items, 'm' ) );
@@ -929,7 +936,6 @@ function sap_calendar_write_sheet_locked( $project ) {
 		$fmt[] = array( 'updateDimensionProperties' => array( 'range' => array( 'sheetId' => $sid, 'dimension' => 'COLUMNS', 'startIndex' => $c + 1, 'endIndex' => $c + 2 ), 'properties' => array( 'pixelSize' => 160 ), 'fields' => 'pixelSize' ) );
 	}
 	$count   = 0;
-	$written = array( 'idea' => array(), 'update' => array() );
 	$snapw   = array();
 	$ntrack  = function_exists( 'sap_track_all' ) ? sap_track_all( $pid ) : array();
 	$kinds   = sap_update_kinds();
@@ -964,7 +970,6 @@ function sap_calendar_write_sheet_locked( $project ) {
 			$carried_rows[] = count( $values );
 		}
 		$values[] = $row;
-		$written['idea'][] = (int) $it['id'];
 		$snapw[ 'i' . (int) $it['id'] ] = sap_blog_snap_row( 'idea', $it, $period );
 		++$count;
 	}
@@ -1006,7 +1011,6 @@ function sap_calendar_write_sheet_locked( $project ) {
 			}
 			$values[] = $row;
 			$ukind[]  = sap_update_kind( $u );
-			$written['update'][] = (int) $u['id'];
 			$snapw[ 'u' . (int) $u['id'] ] = sap_blog_snap_row( 'update', $u, $period );
 		}
 	}
@@ -1055,9 +1059,6 @@ function sap_calendar_write_sheet_locked( $project ) {
 	$bp           = (array) ( $project['options']['blog_period'] ?? array() );
 	$bp[ $sheet ] = $period;
 	sap_project_set_option( $pid, 'blog_period', $bp );
-	$wr           = (array) ( $project['options']['calendar_written'] ?? array() );
-	$wr[ $sheet ] = $written;
-	sap_project_set_option( $pid, 'calendar_written', $wr );
 	// What the sheet holds now, cell by cell: the next read takes back only what the team changes.
 	update_option( 'sap_blog_snap_' . $pid . '_' . md5( (string) $sheet ), $snapw, false );
 	$res = sap_gs_batch( $sheet, $fmt );
@@ -1129,8 +1130,9 @@ function sap_archive_write_sheet( $project, &$tabs = null ) {
 	$track = function_exists( 'sap_track_all' ) ? sap_track_all( $pid ) : array();
 	$kinds = sap_update_kinds();
 	$rows  = array();
-	$who   = function ( $tid ) {
-		$t = $tid ? sap_task( $tid ) : null;
+	$tasks = array();
+	$who   = function ( $tid ) use ( &$tasks ) {
+		$t = $tasks[ (int) $tid ] ?? null;
 		return $t ? ( sap_user_name( $t['assignee'] ) ?: '' ) : '';
 	};
 	$num   = function ( $v, $dec = false ) {
@@ -1139,6 +1141,7 @@ function sap_archive_write_sheet( $project, &$tabs = null ) {
 	global $wpdb;
 	$periods = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT period FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status IN ('scheduled','published') UNION SELECT DISTINCT period FROM " . sap_table( 'updates' ) . " WHERE project_id = %d AND period <> '' AND period < %s AND status <> 'cancelled'", $pid, $cur, $pid, $cur ) ); // phpcs:ignore
 	rsort( $periods );
+	$tasks    = sap_tasks_by_ids( $wpdb->get_col( $wpdb->prepare( 'SELECT task_id FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND task_id > 0 AND period < %s UNION SELECT task_id FROM " . sap_table( 'updates' ) . ' WHERE project_id = %d AND task_id > 0 AND period < %s', $pid, $cur, $pid, $cur ) ) ); // phpcs:ignore
 	$month_of = array();
 	foreach ( $periods as $period ) {
 		$label = sap_period_label( $period );

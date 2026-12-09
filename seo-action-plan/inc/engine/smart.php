@@ -33,15 +33,36 @@ function sap_url_ctx( $project_id ) {
 	if ( isset( $cache[ $project_id ] ) ) {
 		return $cache[ $project_id ];
 	}
-	$ctx = array( 'crawl' => array(), 'impr' => array() );
-	foreach ( (array) ( sap_dataset_payload( $project_id, 'crawl' )['rows'] ?? array() ) as $r ) {
-		$ctx['crawl'][ sap_norm_url( $r['url'] ) ] = $r;
-	}
+	$ctx = array( 'crawl' => sap_crawl_by_url( (array) ( sap_dataset_payload( $project_id, 'crawl' )['rows'] ?? array() ) ), 'impr' => array() );
 	foreach ( (array) ( sap_dataset_payload( $project_id, 'gsc_pages' )['cur'] ?? array() ) as $r ) {
 		$ctx['impr'][ sap_norm_url( $r['page'] ) ] = (int) $r['impressions'];
 	}
 	$cache[ $project_id ] = $ctx;
 	return $ctx;
+}
+
+/**
+ * Crawl rows by page (normalised address). The crawler also visits other forms of
+ * the same page — http, www, without the trailing slash — that redirect to it;
+ * they share the normalised address, so such a self-redirect is skipped and a
+ * live (200) row is never replaced by another form of the same page.
+ *
+ * @return array normalised url => row
+ */
+function sap_crawl_by_url( $rows ) {
+	$map = array();
+	foreach ( $rows as $r ) {
+		$k    = sap_norm_url( (string) ( $r['url'] ?? '' ) );
+		$code = (int) ( $r['code'] ?? 0 );
+		if ( '' === $k || ( $code >= 300 && $code < 400 && '' !== (string) ( $r['redirect'] ?? '' ) && sap_norm_url( $r['redirect'] ) === $k ) ) {
+			continue;
+		}
+		if ( isset( $map[ $k ] ) && 200 === (int) $map[ $k ]['code'] && 200 !== $code ) {
+			continue;
+		}
+		$map[ $k ] = $r;
+	}
+	return $map;
 }
 
 /**
@@ -102,7 +123,7 @@ function sap_url_skip_reason( $project_id, $url, $title = '' ) {
  * list and the redirect manager. Search Console keeps such URLs for weeks; their
  * data belongs to the target page, so they are left out of page analysis.
  */
-function sap_url_dead_reason( $project_id, $url ) {
+function sap_url_dead_reason( $project_id, $url, $absence = true ) {
 	$k  = sap_norm_url( $url );
 	$c  = sap_url_ctx( $project_id )['crawl'][ $k ] ?? null;
 	$it = function_exists( 'sap_site_item' ) ? sap_site_item( $project_id, $url ) : null;
@@ -127,7 +148,7 @@ function sap_url_dead_reason( $project_id, $url ) {
 		// their bases (/product/…, /product-category/…, root slugs…) that it lacks is gone.
 		// Other bases (custom post types, archives) are not judged.
 		$path = trim( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' );
-		if ( ! $it && '' !== $path && function_exists( 'sap_site_inventory' ) ) {
+		if ( $absence && ! $it && '' !== $path && function_exists( 'sap_site_inventory' ) && ! isset( sap_calendar_article_urls( $project_id )[ $k ] ) ) {
 			$bases = sap_inventory_bases( $project_id );
 			$seg   = explode( '/', $path );
 			$base  = count( $seg ) > 1 ? $seg[0] : '';
@@ -162,15 +183,15 @@ function sap_inventory_bases( $project_id ) {
 /**
  * The live address for a URL: itself, or where it redirects when that page is alive.
  */
-function sap_url_live( $project_id, $url ) {
-	if ( '' === sap_url_dead_reason( $project_id, $url ) ) {
+function sap_url_live( $project_id, $url, $absence = true ) {
+	if ( '' === sap_url_dead_reason( $project_id, $url, $absence ) ) {
 		return $url;
 	}
 	$c  = sap_url_ctx( $project_id )['crawl'][ sap_norm_url( $url ) ] ?? null;
 	$it = function_exists( 'sap_site_item' ) ? sap_site_item( $project_id, $url ) : null;
 	$to = $c && '' !== (string) $c['redirect'] ? (string) $c['redirect'] : (string) ( $it['redirect'] ?? '' );
 	for ( $i = 0; $i < 5 && '' !== $to; $i++ ) {
-		if ( '' === sap_url_dead_reason( $project_id, $to ) ) {
+		if ( '' === sap_url_dead_reason( $project_id, $to, $absence ) ) {
 			return $to;
 		}
 		$n  = sap_url_ctx( $project_id )['crawl'][ sap_norm_url( $to ) ] ?? null;
@@ -434,32 +455,63 @@ function sap_step_ai_triage( $project, $force = false ) {
  * @return array {state: ok|moved|gone, url: live address ('' when gone), why}
  */
 function sap_link_target( $project_id, $url ) {
-	static $cache = array();
-	$k = $project_id . '|' . sap_norm_url( $url );
-	if ( isset( $cache[ $k ] ) ) {
-		return $cache[ $k ];
+	static $mem = array();
+	$pid = (int) $project_id;
+	$url = (string) $url;
+	if ( '' !== $url && ! wp_parse_url( $url, PHP_URL_HOST ) && function_exists( 'sap_full_url' ) && ( $p = sap_project( $pid ) ) ) { // phpcs:ignore
+		$url = sap_full_url( $p, $url ); // «/adsl/» typed in the sheet.
+	}
+	if ( ! isset( $mem[ $pid ] ) ) {
+		$mem[ $pid ] = sap_link_cache( $pid );
+	}
+	$k = sap_norm_url( $url );
+	if ( isset( $mem[ $pid ]['m'][ $k ] ) ) {
+		list( $st, $to, $why ) = $mem[ $pid ]['m'][ $k ];
+		return array( 'state' => $st, 'url' => 'ok' === $st ? $url : $to, 'why' => $why );
 	}
 	$out = array( 'state' => 'ok', 'url' => $url, 'why' => '' );
-	$m   = sap_keymap( $project_id )[ sap_norm_url( $url ) ] ?? null;
+	$m   = sap_keymap( $pid )[ $k ] ?? null;
 	if ( $m && in_array( $m['status'], array( 'prune_410', 'prune_301', 'noindex' ), true ) ) {
 		$to  = 'prune_301' === $m['status'] && '' !== (string) $m['redirect_to'] ? (string) $m['redirect_to'] : '';
 		$out = array( 'state' => $to ? 'moved' : 'gone', 'url' => $to, 'why' => 'در نقشه کلمات «' . ( sap_keymap_statuses()[ $m['status'] ] ?? $m['status'] ) . '»' );
-	} else {
-		$dead = sap_url_dead_reason( $project_id, $url );
+	} elseif ( ! isset( sap_calendar_article_urls( $pid )[ $k ] ) ) { // A published article of the calendar is live, whatever an older crawl saw.
+		// Only what proves it (the crawl, a redirect, the redirect manager): a page simply
+		// missing from the last WordPress list is often just newer than that list.
+		$dead = sap_url_dead_reason( $pid, $url, false );
 		if ( '' !== $dead ) {
-			$live = sap_url_live( $project_id, $url );
-			$out  = array( 'state' => '' !== $live && sap_norm_url( $live ) !== sap_norm_url( $url ) ? 'moved' : 'gone', 'url' => $live, 'why' => $dead );
+			$live = sap_url_live( $pid, $url, false );
+			$out  = array( 'state' => '' !== $live && sap_norm_url( $live ) !== $k ? 'moved' : 'gone', 'url' => $live, 'why' => $dead );
 		}
 	}
 	if ( 'moved' === $out['state'] && '' !== $out['url'] ) {
 		// The 301 target itself must be a live page too.
-		$t2 = sap_keymap( $project_id )[ sap_norm_url( $out['url'] ) ] ?? null;
-		if ( ( $t2 && in_array( $t2['status'], array( 'prune_410', 'prune_301', 'noindex' ), true ) ) || '' !== sap_url_dead_reason( $project_id, $out['url'] ) ) {
+		$t2 = sap_keymap( $pid )[ sap_norm_url( $out['url'] ) ] ?? null;
+		if ( ( $t2 && in_array( $t2['status'], array( 'prune_410', 'prune_301', 'noindex' ), true ) ) || '' !== sap_url_dead_reason( $pid, $out['url'], false ) ) {
 			$out = array( 'state' => 'gone', 'url' => '', 'why' => $out['why'] );
 		}
 	}
-	$cache[ $k ] = $out;
+	$mem[ $pid ]['m'][ $k ] = array( $out['state'], (string) $out['url'], $out['why'] );
+	if ( empty( $mem[ $pid ]['dirty'] ) ) {
+		$mem[ $pid ]['dirty'] = true;
+		register_shutdown_function( function () use ( &$mem, $pid ) {
+			set_transient( 'sap_lt_' . $pid, array( 'sig' => $mem[ $pid ]['sig'], 'm' => array_slice( $mem[ $pid ]['m'], -3000, null, true ) ), 12 * HOUR_IN_SECONDS );
+		} );
+	}
 	return $out;
+}
+
+/**
+ * Link-target verdicts kept between page views (the crawl, the WordPress list and
+ * the keyword map are not loaded for every calendar view). They are dropped when
+ * any of those changes.
+ *
+ * @return array {sig, m: normalised url => [state, url, why]}
+ */
+function sap_link_cache( $project_id ) {
+	global $wpdb;
+	$sig = md5( implode( '|', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT CONCAT(source, fetched_at) FROM ' . sap_table( 'datasets' ) . " WHERE project_id = %d AND source IN ('crawl','site_inventory','site_redirects') ORDER BY source", $project_id ) ) ) . '|' . (int) get_option( 'sap_keymap_ver_' . (int) $project_id ) . '|2' ); // phpcs:ignore
+	$c   = get_transient( 'sap_lt_' . (int) $project_id );
+	return is_array( $c ) && ( $c['sig'] ?? '' ) === $sig ? array( 'sig' => $sig, 'm' => (array) $c['m'] ) : array( 'sig' => $sig, 'm' => array() );
 }
 
 /**

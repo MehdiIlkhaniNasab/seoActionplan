@@ -537,11 +537,16 @@ function sap_url_new_content( $project_id, $url, $task_id = 0, $articles = null 
  * Published links of the calendar's articles: normalised url => title.
  */
 function sap_calendar_article_urls( $project_id ) {
+	static $cache = array();
+	if ( isset( $cache[ $project_id ] ) ) {
+		return $cache[ $project_id ]; // Read once per request (page checks call it per address).
+	}
 	global $wpdb;
 	$out = array();
 	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT keyword, title, published_url FROM ' . sap_table( 'ideas' ) . " WHERE project_id = %d AND status IN ('scheduled','published') AND published_url <> ''", $project_id ) ) as $r ) { // phpcs:ignore
 		$out[ sap_norm_url( (string) $r->published_url ) ] = (string) ( $r->title ?: $r->keyword );
 	}
+	$cache[ $project_id ] = $out;
 	return $out;
 }
 
