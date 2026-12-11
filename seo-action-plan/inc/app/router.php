@@ -165,6 +165,8 @@ function sap_resolve_route( $route ) {
 			return array_merge( $out, array( 'view' => 'calendar', 'title' => 'تقویم کارها', 'nav' => 'calendar', 'vars' => array() ) );
 		case 'pm':
 			return array_merge( $out, array( 'view' => 'pm', 'title' => 'پروژه‌ها و ثبت کار', 'nav' => 'pm', 'vars' => array() ) );
+		case 'services':
+			return array_merge( $out, array( 'view' => 'services', 'title' => 'خدمات و چک‌لیست‌ها', 'nav' => 'services', 'vars' => array() ) );
 		case 'team':
 			return array_merge( $out, array( 'view' => 'team', 'title' => 'تیم و اعضا', 'nav' => 'team', 'vars' => array() ) );
 		case 'learning':

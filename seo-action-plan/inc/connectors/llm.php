@@ -101,6 +101,9 @@ function sap_ai_model_for( $purpose ) {
 	} elseif ( 'geo' === $purpose ) {
 		// AI-visibility tracking: a chosen public model (e.g. a ChatGPT / web-search model of the gateway).
 		$model = sap_setting( 'geo_model', '' ) ?: sap_setting( 'ai_model', 'gpt-5-mini' );
+	} elseif ( 'plan' === $purpose ) {
+		// Project planning from the charter: the strongest model available.
+		$model = sap_setting( 'ai_model_plan', '' ) ?: 'claude-opus-5-5';
 	} elseif ( 'light' === $purpose ) {
 		$model = sap_setting( 'ai_model_light', '' ) ?: sap_setting( 'ai_model', 'gpt-5-mini' );
 	} else {

@@ -3448,3 +3448,48 @@ form.is-drafting { outline: 2px solid var(--m-acc); outline-offset: 10px; border
 .sap-g-check summary { cursor: pointer; color: var(--muted); }
 .sap-g-check ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
 .sap-g-check li.is-done { color: var(--muted); text-decoration: line-through; }
+
+/* ---- Services, project charter, planner ---- */
+.sap-svc > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 15px; }
+.sap-svc-phase { margin: 16px 0 6px; font-size: 13.5px; }
+.sap-svc-items td small { display: block; margin-top: 2px; }
+.sap-svc-items .is-tiny { width: 80px; }
+.sap-svc-replace { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.sap-charter-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.sap-charter-head h2 { margin: 0 0 4px; }
+.sap-charter-sum { font-size: 12.5px; color: var(--ink-2); background: #F1F4F9; padding: 6px 12px; border-radius: 10px; }
+.sap-charter-sec { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
+.sap-charter-sec legend { font-weight: 800; font-size: 13.5px; padding: 0 6px; }
+.sap-charter-svc-pick { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; background: #FAFBFD; }
+.sap-charter-svc-pick.is-on { background: #fff; border-color: #BFD3FB; }
+.sap-charter-svc-pick > summary { cursor: pointer; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sap-charter-phase ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.sap-charter-phase li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 3px 0; border-bottom: 1px dotted var(--line); font-size: 13px; }
+.sap-charter-qty { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #B85A0B; font-weight: 700; }
+.sap-charter-qty input { width: 90px; }
+.sap-planner-run { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.sap-planner-qs label { display: grid; gap: 4px; margin-bottom: 10px; }
+.sap-planner-qa dl { margin: 6px 0; font-size: 12.5px; }
+.sap-planner-qa dt { font-weight: 700; } .sap-planner-qa dd { margin: 0 0 6px; color: var(--ink-2); }
+.sap-planner-weeks { display: grid; gap: 10px; margin: 10px 0; }
+.sap-planner-week { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #FAFBFD; }
+.sap-planner-week h3 { margin: 0 0 6px; font-size: 13.5px; }
+.sap-planner-week > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sap-planner-week > ul > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.sap-planner-week li.is-off { opacity: .5; }
+.sap-planner-week li.is-made { border-color: #BFE5CF; }
+.sap-planner-week li small { display: block; }
+.sap-planner-check { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; }
+.sap-planner-wk { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; }
+.sap-planner-wk input { width: 60px; }
+.sap-charter-prog { display: grid; gap: 8px; }
+.sap-charter-prog-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sap-charter-prog-head h2 { margin: 0; }
+.sap-charter-time, .sap-charter-svc { display: grid; grid-template-columns: 140px minmax(0, 1fr) 48px; gap: 10px; align-items: center; font-size: 13px; }
+.sap-charter-svc small { grid-column: 2 / 4; color: var(--muted); margin-top: -6px; }
+.sap-charter-time i, .sap-charter-svc i { height: 8px; border-radius: 99px; background: linear-gradient(to left, var(--bar, #2563EB) var(--p), #E5E9F0 var(--p)); }
+.sap-charter-time i { --bar: #94A3B8; }
+.sap-charter-svc { --bar: #0F8A4B; }
+.sap-charter-svc.is-behind { --bar: #E5484D; }
+.sap-charter-owe ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: 13px; }
+@media (max-width: 640px) { .sap-charter-time, .sap-charter-svc { grid-template-columns: 100px minmax(0, 1fr) 40px; } }

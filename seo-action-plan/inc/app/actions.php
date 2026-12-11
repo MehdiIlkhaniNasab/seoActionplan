@@ -61,6 +61,7 @@ add_action( 'admin_post_sap_save_settings', function () {
 		'ai_base_url'          => esc_url_raw( trim( (string) sap_post( 'ai_base_url' ) ) ) ?: 'https://api.gapgpt.app/v1',
 		'ai_model'             => preg_replace( '/[^a-zA-Z0-9._:\/-]/', '', (string) sap_post( 'ai_model' ) ) ?: 'claude-sonnet-5-5',
 		'ai_model_assist'      => preg_replace( '/[^a-zA-Z0-9._:\/-]/', '', (string) sap_post( 'ai_model_assist' ) ) ?: 'claude-haiku-5-5',
+		'ai_model_plan'        => preg_replace( '/[^a-zA-Z0-9._:\/-]/', '', (string) sap_post( 'ai_model_plan' ) ),
 		'ai_model_light'       => preg_replace( '/[^a-zA-Z0-9._:\/-]/', '', (string) sap_post( 'ai_model_light' ) ),
 		'ai_budget'            => max( 0, (float) sap_norm_text( sap_post( 'ai_budget', 10 ) ) ),
 		'proxy_mode'           => in_array( sap_post( 'proxy_mode' ), array( 'smart', 'all', 'none' ), true ) ? sap_post( 'proxy_mode' ) : 'smart',

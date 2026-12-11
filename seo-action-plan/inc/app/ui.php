@@ -51,6 +51,7 @@ function sap_project_tabs( $mode = '' ) {
 function sap_project_tabs_all() {
 	return array(
 		'overview' => array( 'نمای کلی', 'grid' ),
+		'charter'  => array( 'شناسنامه پروژه', 'log' ),
 		'alerts'   => array( 'هشدارها', 'bell' ),
 		'insights' => array( 'تحلیل هوشمند', 'spark' ),
 		'findings' => array( 'ایرادها و فرصت‌ها', 'inbox' ),
@@ -89,7 +90,7 @@ function sap_project_tabs_all() {
  */
 function sap_project_groups() {
 	return array(
-		'home'      => array( 'نمای کلی', 'grid', array( 'overview', 'chat', 'alerts', 'insights', 'memory', 'focuses' ) ),
+		'home'      => array( 'نمای کلی', 'grid', array( 'overview', 'charter', 'chat', 'alerts', 'insights', 'memory', 'focuses' ) ),
 		'technical' => array( 'سئو تکنیکال', 'settings', array( 'technical' ) ),
 		'content'   => array( 'سئو محتوا', 'log', array( 'audit', 'updates', 'serp', 'keywords', 'calendar', 'ideas', 'content' ) ),
 		'offpage'   => array( 'آف‌پیج', 'link', array( 'offpage' ) ),
@@ -104,7 +105,7 @@ function sap_project_groups() {
 function sap_project_groups_for( $project ) {
 	if ( $project && ! sap_project_is_seo( $project ) ) {
 		return array(
-			'home' => array( 'نمای کلی', 'grid', array( 'overview' ) ),
+			'home' => array( 'نمای کلی', 'grid', array( 'overview', 'charter' ) ),
 			'work' => array( 'کارها و پیگیری', 'list', array( 'plan', 'activity', 'report' ) ),
 		);
 	}

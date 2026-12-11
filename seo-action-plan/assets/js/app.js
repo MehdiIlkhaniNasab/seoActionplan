@@ -4208,4 +4208,121 @@
 			}, true);
 		});
 	})();
+	/* ---- Services library: import a checklist, edit items ---- */
+	(function () {
+		document.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-svc-form]');
+			if (!f) { return; }
+			ev.preventDefault();
+			var fd = new FormData(f);
+			fd.append('do', 'import');
+			var b = f.querySelector('[type=submit]');
+			busy(b, 'در حال خواندن فایل…');
+			api('services', { method: 'POST', body: fd }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname + '#svc-' + r.id; location.reload(); }, 800); }).catch(function (e) { idle(b); toast(e.message, true); });
+		});
+		document.addEventListener('change', function (ev) {
+			var row = ev.target.closest('[data-sap-svc-item]');
+			if (!row || !ev.target.getAttribute('data-f')) { return; }
+			var fields = {}; fields[ev.target.getAttribute('data-f')] = ev.target.value;
+			post('services', { do: 'item', id: row.closest('[data-sap-svc]').getAttribute('data-sap-svc'), item: row.getAttribute('data-sap-svc-item'), fields: fields }).then(function () { toast('ذخیره شد'); }).catch(function (e) { toast(e.message, true); });
+		});
+		document.addEventListener('click', function (ev) {
+			var rm = ev.target.closest('[data-sap-svc-rm]');
+			if (rm) {
+				var row = rm.closest('[data-sap-svc-item]');
+				post('services', { do: 'item', id: row.closest('[data-sap-svc]').getAttribute('data-sap-svc'), item: row.getAttribute('data-sap-svc-item'), fields: { remove: 1 } }).then(function () { row.remove(); }).catch(function (e) { toast(e.message, true); });
+				return;
+			}
+			var del = ev.target.closest('[data-sap-svc-del]');
+			if (del) {
+				var sv = del.closest('[data-sap-svc]');
+				if (!confirm('خدمت «' + sv.querySelector('summary b').textContent + '» حذف شود؟')) { return; }
+				post('services', { do: 'delete', id: sv.getAttribute('data-sap-svc') }).then(function (r) { toast(r.msg); sv.remove(); }).catch(function (e) { toast(e.message, true); });
+			}
+		});
+	})();
+
+	/* ---- Project charter and the planner ---- */
+	(function () {
+		var form = document.querySelector('[data-sap-charter]');
+		var pl = document.querySelector('[data-sap-planner]');
+		if (!form && !pl) { return; }
+		var pid = (form || pl).getAttribute(form ? 'data-sap-charter' : 'data-sap-planner');
+		var collect = function () {
+			var d = { team: {}, services: [] };
+			['start', 'months', 'hours', 'goal', 'extras', 'client', 'out'].forEach(function (k) { var el = form.elements[k]; d[k] = el ? el.value : ''; });
+			form.querySelectorAll('select[name^="team["]').forEach(function (s) { d.team[s.name.slice(5, -1)] = s.value; });
+			form.querySelectorAll('[data-sap-csvc]').forEach(function (box) {
+				if (!box.querySelector('[data-sap-csvc-on]').checked) { return; }
+				var sv = { sid: box.getAttribute('data-sap-csvc'), off: [], qty: {} };
+				box.querySelectorAll('[data-sap-citem]').forEach(function (c) { if (!c.checked) { sv.off.push(c.getAttribute('data-sap-citem')); } });
+				box.querySelectorAll('[data-sap-cqty]').forEach(function (q) { if (q.value) { sv.qty[q.getAttribute('data-sap-cqty')] = q.value; } });
+				d.services.push(sv);
+			});
+			return d;
+		};
+		if (form) {
+			form.addEventListener('change', function (ev) {
+				var on = ev.target.closest('[data-sap-csvc-on]');
+				if (on) { var box = on.closest('[data-sap-csvc]'); box.classList.toggle('is-on', on.checked); box.open = on.checked; }
+			});
+			form.addEventListener('submit', function (ev) {
+				ev.preventDefault();
+				var b = form.querySelector('[type=submit]');
+				busy(b, 'در حال ذخیره…');
+				post('charter/' + pid, { do: 'save', charter: collect() }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 700); }).catch(function (e) { idle(b); toast(e.message, true); });
+			});
+		}
+		if (!pl) { return; }
+		var qs = pl.querySelector('[data-sap-plan-qs]');
+		var state = pl.querySelector('[data-sap-plan-state]');
+		pl.addEventListener('click', function (ev) {
+			var ask = ev.target.closest('[data-sap-plan-ask]');
+			if (ask) {
+				busy(ask, 'برنامه‌ریز در حال خواندن شناسنامه…');
+				post('charter/' + pid, { do: 'questions' }).then(function (r) {
+					idle(ask);
+					if (!r.questions.length) { qs.innerHTML = '<p class="sap-alert is-good sap-small">سؤالی نمانده؛ «ساخت پیش‌نمایش برنامه» را بزنید.</p>'; return; }
+					qs.innerHTML = '<form class="sap-form sap-planner-qs" data-sap-plan-answers>' + r.questions.map(function (q) {
+						return '<label data-id="' + esc(q.id) + '" data-q="' + esc(q.q) + '"><b>' + esc(q.q) + '</b>' + (q.why ? '<small class="sap-muted">' + esc(q.why) + '</small>' : '') + (q.kind === 'info' ? '' : (q.kind === 'number' ? '<input type="number" min="0" name="a">' : '<textarea name="a" rows="2"></textarea>')) + '</label>';
+					}).join('') + '<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">ثبت جواب‌ها</button></div></form>';
+				}).catch(function (e) { idle(ask); toast(e.message, true); });
+				return;
+			}
+			var run = ev.target.closest('[data-sap-plan-run]');
+			if (run) {
+				busy(run, 'در حال برنامه‌ریزی…');
+				var step = function (n) {
+					post('charter/' + pid, { do: 'plan', step: n }).then(function (r) {
+						state.textContent = r.msg + ' (' + Math.min(r.step, r.of).toLocaleString('fa-IR') + ' از ' + r.of.toLocaleString('fa-IR') + ' فاز)';
+						if (r.done) { toast('پیش‌نمایش برنامه آماده شد.'); setTimeout(function () { location.reload(); }, 600); return; }
+						step(r.step);
+					}).catch(function (e) { idle(run); state.textContent = ''; toast(e.message, true); });
+				};
+				step(0);
+				return;
+			}
+			var mk = ev.target.closest('[data-sap-plan-create]');
+			if (mk) {
+				busy(mk, 'در حال ساخت کارها…');
+				post('charter/' + pid, { do: 'create' }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 900); }).catch(function (e) { idle(mk); toast(e.message, true); });
+			}
+		});
+		pl.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-plan-answers]');
+			if (!f) { return; }
+			ev.preventDefault();
+			var ans = [];
+			f.querySelectorAll('label[data-id]').forEach(function (l) { var a = l.querySelector('[name=a]'); if (a && a.value.trim()) { ans.push({ id: l.getAttribute('data-id'), q: l.getAttribute('data-q'), a: a.value }); } });
+			post('charter/' + pid, { do: 'answer', answers: ans }).then(function (r) { toast(r.msg + ' حالا «ساخت پیش‌نمایش برنامه» را بزنید.'); setTimeout(function () { location.reload(); }, 900); }).catch(function (e) { toast(e.message, true); });
+		});
+		pl.addEventListener('change', function (ev) {
+			var li = ev.target.closest('[data-sap-ptask]');
+			if (!li) { return; }
+			var on = li.querySelector('[data-sap-ptask-on]').checked;
+			var wk = li.querySelector('[data-sap-ptask-week]');
+			li.classList.toggle('is-off', !on);
+			post('charter/' + pid, { do: 'toggle', id: li.getAttribute('data-sap-ptask'), on: on ? 1 : 0, week: wk ? wk.value : null }).catch(function (e) { toast(e.message, true); });
+		});
+	})();
 })();

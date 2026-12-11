@@ -143,6 +143,7 @@ $tabs = array( 'all' => 'همه', 'open' => 'در جریان', 'late' => 'عقب
 			<?php
 			// Sections of the project and their graph (a project manager sees the tasks they assigned).
 			$pm_base = sap_url( 'pmp', $base );
+			sap_view( 'charter-progress', array( 'project' => $project ) ); // Where the contracted work stands.
 			sap_view( 'section-tabs', array( 'project' => $project ) );
 			sap_view( 'section-map', array(
 				'project'  => $project,

@@ -113,6 +113,7 @@ $why  = function ( $t ) {
 		</section>
 	<?php endif; ?>
 
+	<?php sap_view( 'charter-progress', array( 'project' => $project ) ); ?>
 	<?php sap_view( 'section-map', array( 'project' => $project ) ); ?>
 
 	<div class="sap-ops-grid">

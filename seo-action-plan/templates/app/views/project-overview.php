@@ -116,6 +116,7 @@ foreach ( $tasks as $t ) {
 
 <?php sap_view( 'cycle-panel', array( 'project' => $project ) ); ?>
 
+<?php sap_view( 'charter-progress', array( 'project' => $project ) ); ?>
 <?php sap_view( 'section-map', array( 'project' => $project ) ); ?>
 
 

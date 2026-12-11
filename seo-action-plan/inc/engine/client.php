@@ -390,6 +390,55 @@ function sap_client_insights( $project ) {
 		'team'     => array_values( $people ),
 		'focuses'  => $focuses,
 		'findings' => $findings,
+		'scope'    => sap_client_scope( $project ),
+	);
+}
+
+/**
+ * The contract as the client sees it (charter): what we deliver per service and
+ * phase with its progress, what the client must hand over and by when, and what
+ * is out of scope. No internal notes, hours or people.
+ *
+ * @return array|null
+ */
+function sap_client_scope( $project ) {
+	if ( ! function_exists( 'sap_charter' ) ) {
+		return null;
+	}
+	$c = sap_charter( $project );
+	if ( '' === (string) $c['start'] || ! $c['services'] ) {
+		return null;
+	}
+	$map   = (array) ( $c['created']['map'] ?? array() );
+	$tasks = $map ? sap_tasks_by_ids( array_values( $map ) ) : array();
+	$deliv = array();
+	foreach ( (array) ( $c['plan']['tasks'] ?? array() ) as $pt ) {
+		if ( empty( $pt['on'] ) || 'کارفرما' === $pt['role'] ) {
+			continue;
+		}
+		$t    = isset( $map[ $pt['id'] ] ) ? ( $tasks[ $map[ $pt['id'] ] ] ?? null ) : null;
+		$k    = $pt['service'] . '|' . $pt['phase'];
+		if ( ! isset( $deliv[ $k ] ) ) {
+			$deliv[ $k ] = array( 'service' => $pt['service'], 'phase' => $pt['phase'], 'n' => 0, 'done' => 0, 'items' => array() );
+		}
+		++$deliv[ $k ]['n'];
+		$done = $t && 'done' === $t['status'];
+		$deliv[ $k ]['done'] += $done ? 1 : 0;
+		$deliv[ $k ]['items'][] = array( 't' => $pt['title'], 'done' => $done, 'due' => $t ? (string) $t['due_date'] : sap_charter_week_due( $c, $pt['week'] ) );
+	}
+	$pr = sap_charter_progress( $project );
+	return array(
+		'start'    => $c['start'],
+		'end'      => sap_charter_end( $c ),
+		'months'   => (int) $c['months'],
+		'goal'     => $c['goal'],
+		'time_pct' => $pr['time_pct'],
+		'services' => array_map( function ( $s ) {
+			return array( 'name' => $s['name'], 'n' => $s['n'], 'done' => $s['done'], 'pct' => $s['pct'] );
+		}, $pr['services'] ),
+		'deliver'  => array_values( $deliv ),
+		'client'   => $pr['client'],
+		'out'      => array_values( array_filter( array_map( 'trim', preg_split( '/\n+/u', (string) $c['out'] ) ), 'strlen' ) ),
 	);
 }
 

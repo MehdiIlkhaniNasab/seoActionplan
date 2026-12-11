@@ -116,7 +116,7 @@ function sap_ops_seed( $project_id, $tpl ) {
  * Tabs of an execution project.
  */
 function sap_ops_tabs() {
-	return array( 'overview', 'plan', 'activity', 'report', 'settings' );
+	return array( 'overview', 'charter', 'plan', 'activity', 'report', 'settings' );
 }
 
 /**
