@@ -182,6 +182,10 @@ $ring = function ( $x, $y, $r, $by, $sw ) use ( $colors, $f ) {
 									?>
 									<li data-sec="<?php echo esc_attr( $n['key'] ?: 'none' ); ?>" class="is-<?php echo esc_attr( $st ); ?>">
 										<a href="<?php echo esc_url( $task_url( $t ) ); ?>"><i style="background:<?php echo esc_attr( $colors[ $st ] ); ?>"></i><span><?php echo esc_html( $t['title'] ); ?></span></a>
+										<?php if ( $t['checklist'] ) : ?>
+											<?php $cp = sap_checklist_progress( $t ); ?>
+											<details class="sap-g-check"><summary><?php echo esc_html( sprintf( 'چک‌لیست %s از %s', sap_num( $cp['done'] ), sap_num( $cp['total'] ) ) ); ?></summary><ul><?php foreach ( $t['checklist'] as $ci ) : ?><li class="<?php echo ! empty( $ci['d'] ) ? 'is-done' : ''; ?>"><?php echo ! empty( $ci['d'] ) ? '✓' : '○'; ?> <?php echo esc_html( $ci['t'] ); ?></li><?php endforeach; ?></ul></details>
+										<?php endif; ?>
 										<small><b style="color:<?php echo esc_attr( $n['color'] ); ?>"><?php echo esc_html( $n['name'] ); ?></b><?php echo $t['assignee'] ? ' · ' . esc_html( sap_first_name( sap_user_name( $t['assignee'] ) ) ) : ''; ?><?php echo $t['due_date'] && 'done' !== $st ? ' · ' . esc_html( sap_jdate( $t['due_date'], 'day' ) ) : ''; ?><?php echo 'late' === $st ? ' · <em>عقب‌افتاده</em>' : ( 'waiting' === $st ? ' · در انتظار' : '' ); // phpcs:ignore ?></small>
 									</li>
 								<?php endforeach; ?>

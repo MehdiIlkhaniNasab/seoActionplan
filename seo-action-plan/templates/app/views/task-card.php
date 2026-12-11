@@ -41,6 +41,8 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 			<?php if ( count( $t['checklist'] ) > 4 ) : ?><small class="sap-task-checks-more">+ <?php echo esc_html( sap_num( count( $t['checklist'] ) - 4 ) ); ?> مورد دیگر</small><?php endif; ?>
 		<?php endif; ?>
 		<span class="sap-task-meta">
+			<?php $stc = sap_task_card_state( $t ); ?>
+			<span class="sap-chip sap-task-state <?php echo esc_attr( $stc[1] ); ?>" data-sap-ti="state"><?php echo esc_html( $stc[0] ); ?></span>
 			<?php
 			$secs_c = isset( $secs ) ? (array) $secs : sap_sections( sap_project( $t['project_id'] ) );
 			if ( isset( $secs_c[ $t['section'] ] ) ) :

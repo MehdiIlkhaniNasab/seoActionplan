@@ -2262,7 +2262,7 @@
 		} else if (form) {
 			var pj = form.querySelector('[name="project_id"], [data-sap-brief-project]');
 			var fv = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ''; };
-			data = { project_id: pj ? pj.value : 0, title: fv('title'), notes: form.querySelector('[data-sap-brief-notes]').value, context: fv('context'), url: fv('url') };
+			data = { project_id: pj ? pj.value : 0, title: fv('title'), notes: form.querySelector('[data-sap-brief-notes]').value, context: fv('context'), url: fv('url'), due_date: fv('due_date') };
 		}
 		if (!data.title) { toast('اول عنوان کار را بنویسید.', true); return; }
 		b.disabled = true;
@@ -2286,8 +2286,12 @@
 				form.querySelector('[data-sap-brief-notes]').value = res.notes;
 				var oc = form.querySelector('[data-sap-brief-outcome]');
 				if (oc) { oc.value = res.outcome; }
+				var tt = form.querySelector('[name="title"]');
+				var retitled = tt && res.title && res.title !== tt.value.trim();
+				if (retitled) { tt.value = res.title; }
 				var filled = window.sapChecklistFill && window.sapChecklistFill(form, res.checklist);
-				toast(filled ? 'توضیحات آماده شد و چون کار چند مورد جدا دارد، چک‌لیست هم ساخته شد (' + res.checklist.length.toLocaleString('fa-IR') + ' مورد).' : 'توضیحات آماده شد؛ بررسی و در صورت نیاز ویرایش کنید.');
+				toast((retitled ? 'عنوان دقیق‌تر شد؛ ' : '') + (filled ? 'کار به چک‌لیست ' + res.checklist.length.toLocaleString('fa-IR') + ' موردی و معیار تحویل تبدیل شد؛ بررسی و ویرایش کنید.' : 'توضیحات آماده شد؛ بررسی و ویرایش کنید.') + (res.split ? ' پیشنهاد فازبندی: ' + res.split : ''), !!res.split);
+				form.dispatchEvent(new Event('input', { bubbles: true }));
 			}
 		}).catch(function (e) { toast(e.message, true); }).then(function () { b.disabled = false; b.classList.remove('is-loading'); });
 	});
@@ -2693,6 +2697,12 @@
 		if (l) { l.classList.remove('is-collapsed'); }
 		b.remove();
 	});
+	document.addEventListener('change', function (ev) {
+		var fi = ev.target.closest('[data-sap-plog-files]');
+		if (!fi) { return; }
+		var n = fi.closest('label').querySelector('[data-sap-plog-fn]');
+		n.textContent = fi.files.length ? fi.files.length.toLocaleString('fa-IR') + ' فایل' : 'پیوست';
+	});
 	document.addEventListener('submit', function (ev) {
 		var f = ev.target.closest('[data-sap-plog-form]');
 		if (!f) { return; }
@@ -2700,7 +2710,19 @@
 		var id = f.closest('[data-sap-plog]').getAttribute('data-sap-plog');
 		var btn = f.querySelector('button[type="submit"]');
 		btn.disabled = true;
-		post('task/' + id + '/progress', { text: f.text.value, state: f.querySelector('input[name="state"]:checked').value, why: f.why.value }).then(function (res) {
+		var fi = f.querySelector('[data-sap-plog-files]');
+		var big = fi && Array.prototype.some.call(fi.files, function (x) { return x.size > 8 * 1024 * 1024; });
+		if (big) { toast('هر فایل حداکثر ۸ مگابایت.', true); btn.disabled = false; return; }
+		var send;
+		if (fi && fi.files.length) {
+			var fd = new FormData();
+			fd.append('text', f.text.value); fd.append('state', f.querySelector('input[name="state"]:checked').value); fd.append('why', f.why.value);
+			Array.prototype.forEach.call(fi.files, function (x) { fd.append('files[]', x); });
+			send = api('task/' + id + '/progress', { method: 'POST', body: fd });
+		} else {
+			send = post('task/' + id + '/progress', { text: f.text.value, state: f.querySelector('input[name="state"]:checked').value, why: f.why.value });
+		}
+		send.then(function (res) {
 			toast(res.msg);
 			setTimeout(function () { location.reload(); }, 700);
 		}).catch(function (e) { toast(e.message, true); btn.disabled = false; btn.classList.remove('is-loading'); });
@@ -3587,6 +3609,7 @@
 				var find = function (k) { for (var i = 0; i < scopes.length; i++) { var el = scopes[i].querySelector('[data-sap-ti="' + k + '"]'); if (el) { return el; } } return null; };
 				var set = function (k, html) { var el = find(k); if (el) { el.innerHTML = html; } };
 				set('assignee', r.person); set('avatar', r.avatar); set('status', r.label);
+				if (r.state) { var sc = find('state'); if (sc) { sc.textContent = r.state[0]; sc.className = 'sap-chip sap-task-state ' + r.state[1]; } }
 				var due = find('due');
 				if (due) { due.textContent = r.due; due.className = 'sap-due ' + r.due_cls; }
 				if (task) { task.className = task.className.replace(/\bis-(inbox|next|doing|waiting|someday|review|done|dropped|proposed)\b/g, '').trim() + ' is-' + r.status; }
@@ -3612,29 +3635,7 @@
 		});
 	})();
 
-	/* ---- Done column archive: older finished tasks by week, with search and person filter ---- */
-	(function () {
-		var box = document.querySelector('[data-sap-done-all]');
-		if (!box) { return; }
-		var q = box.querySelector('[data-sap-done-q]');
-		var who = '';
-		var apply = function () {
-			var t = (q.value || '').trim().toLowerCase();
-			box.querySelectorAll('.sap-done-item').forEach(function (it) {
-				it.hidden = (t && it.getAttribute('data-q').indexOf(t) === -1) || (who && it.getAttribute('data-u') !== who);
-			});
-			box.querySelectorAll('[data-sap-done-week]').forEach(function (w) { w.hidden = !w.querySelector('.sap-done-item:not([hidden])'); });
-		};
-		var close = function () { box.hidden = true; document.body.classList.remove('sap-sheet-open'); };
-		document.addEventListener('click', function (ev) {
-			if (ev.target.closest('[data-sap-done-open]')) { box.hidden = false; document.body.classList.add('sap-sheet-open'); q.focus(); return; }
-			if (ev.target.closest('[data-sap-done-close]') || ev.target === box) { close(); return; }
-			var b = ev.target.closest('[data-sap-done-who] button');
-			if (b) { box.querySelectorAll('[data-sap-done-who] button').forEach(function (x) { x.classList.toggle('is-active', x === b); }); who = b.getAttribute('data-u'); apply(); }
-		});
-		q.addEventListener('input', apply);
-		document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !box.hidden && !box.querySelector('.sap-task[open]')) { close(); } });
-	})();
+
 
 	/* ---- Calendar: person and task status per row, written to the action-plan task ---- */
 	document.addEventListener('change', function (ev) {
@@ -4110,5 +4111,101 @@
 			var li0 = auto.querySelector('.sap-draft[data-id="' + auto.getAttribute('data-auto') + '"]');
 			if (li0) { setTimeout(function () { fill(li0, true); }, 60); }
 		}
+	})();
+	/* ---- Week board: drag a card to another week to move its deadline ---- */
+	(function () {
+		var board = document.querySelector('[data-sap-weeks]');
+		if (!board) { return; }
+		var dragged = null;
+		board.querySelectorAll('.sap-task').forEach(function (c) { c.setAttribute('draggable', 'true'); });
+		board.addEventListener('dragstart', function (ev) {
+			var c = ev.target.closest && ev.target.closest('.sap-task');
+			if (!c || c.open) { return; }
+			dragged = c;
+			c.classList.add('is-dragging');
+			ev.dataTransfer.effectAllowed = 'move';
+			ev.dataTransfer.setData('text/plain', c.id);
+		});
+		board.addEventListener('dragend', function () {
+			if (dragged) { dragged.classList.remove('is-dragging'); }
+			board.querySelectorAll('.is-drop').forEach(function (w) { w.classList.remove('is-drop'); });
+			dragged = null;
+		});
+		board.addEventListener('dragover', function (ev) {
+			var w = ev.target.closest('[data-sap-week]');
+			if (!w || !dragged) { return; }
+			ev.preventDefault();
+			board.querySelectorAll('.is-drop').forEach(function (x) { if (x !== w) { x.classList.remove('is-drop'); } });
+			w.classList.add('is-drop');
+		});
+		board.addEventListener('drop', function (ev) {
+			var w = ev.target.closest('[data-sap-week]');
+			if (!w || !dragged) { return; }
+			ev.preventDefault();
+			var card = dragged;
+			var from = card.closest('[data-sap-week]');
+			w.classList.remove('is-drop');
+			if (from === w) { return; }
+			var id = card.id.replace('task-', '');
+			var due = w.getAttribute('data-sap-week');
+			var head = w.querySelector('.sap-week-head');
+			head.parentNode.insertBefore(card, head.nextSibling);
+			var em = w.querySelector('.sap-col-empty'); if (em) { em.hidden = true; }
+			post('task/' + id + '/quick', { due_date: due }).then(function (r) {
+				toast(due ? 'ددلاین شد ' + r.due : 'ددلاین برداشته شد');
+				if (r.state) { var sc = card.querySelector('[data-sap-ti="state"]'); if (sc) { sc.textContent = r.state[0]; sc.className = 'sap-chip sap-task-state ' + r.state[1]; } }
+			}).catch(function (e) {
+				toast(e.message, true);
+				from.querySelector('.sap-week-head').after(card);
+			});
+		});
+	})();
+	/* ---- Task quality gate: measured while the task is written, checked again on submit ---- */
+	(function () {
+		var forms = document.querySelectorAll('form[data-sap-dupcheck]');
+		if (!forms.length) { return; }
+		var val = function (f, n) { var el = f.elements[n]; return el && !el.disabled ? el.value : ''; };
+		forms.forEach(function (f) {
+			var box = document.createElement('div');
+			box.className = 'sap-quality';
+			box.setAttribute('aria-live', 'polite');
+			box.hidden = true;
+			var sub = f.querySelector('[type=submit]');
+			(sub.closest('.sap-form-foot, .sap-brief-bar') || sub).before(box);
+			var timer = null, last = null, seq = 0;
+			var run = function () {
+				var title = val(f, 'title').trim();
+				if (title.length < 3) { box.hidden = true; last = null; return Promise.resolve(null); }
+				var my = ++seq;
+				return post('task/quality', { title: title, notes: val(f, 'notes'), checklist: val(f, 'checklist'), due_date: val(f, 'due_date'), effort: val(f, 'effort'), assignee: val(f, 'assignee'), url: val(f, 'url') }).then(function (q) {
+					if (my !== seq) { return last; }
+					last = q;
+					var tone = q.block ? 'is-bad' : (q.score >= 80 ? 'is-good' : 'is-warn');
+					box.className = 'sap-quality ' + tone;
+					box.hidden = false;
+					box.innerHTML = '<div class="sap-quality-head"><b class="sap-quality-score" style="--p:' + q.score + '%">' + q.score.toLocaleString('fa-IR') + '</b><span><b>' + (q.block ? 'این کار هنوز قابل ثبت نیست' : (q.score >= 80 ? 'تعریف کار شفاف و قابل اندازه‌گیری است' : 'قابل ثبت است؛ بهترش کنید')) + '</b><small>کیفیت تعریف کار: مشخص، قابل اندازه‌گیری، شدنی در زمانش، یک کار، با شرح روشن</small></span></div>' +
+						(q.issues.length ? '<ul>' + q.issues.map(function (i) { return '<li class="is-' + i.level + '"><b>' + esc(i.msg) + '</b>' + (i.fix ? '<small>' + esc(i.fix) + '</small>' : '') + '</li>'; }).join('') + '</ul>' : '');
+					return q;
+				}).catch(function () { return null; });
+			};
+			var later = function () { clearTimeout(timer); timer = setTimeout(run, 650); };
+			f.addEventListener('input', later);
+			f.addEventListener('change', later);
+			f.addEventListener('submit', function (ev) {
+				if (f._qok) { f._qok = false; return; }
+				ev.preventDefault();
+				ev.stopImmediatePropagation();
+				clearTimeout(timer);
+				run().then(function (q) {
+					if (q && q.block) {
+						toast('کار هنوز قابل ثبت نیست؛ موارد قرمز را درست کنید.', true);
+						box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+						return;
+					}
+					f._qok = true;
+					if (f.requestSubmit) { f.requestSubmit(sub); } else { f.submit(); }
+				});
+			}, true);
+		});
 	})();
 })();

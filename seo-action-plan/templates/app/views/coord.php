@@ -1,6 +1,6 @@
 <?php
 /**
- * Coordinator desk («میز پیگیری»): triage (delegate or keep), own plan with
+ * Coordinator desk («میز پیگیری»): own plan with
  * start dates, and the follow-up board of delegated tasks.
  *
  * @package SeoActionPlan
@@ -10,7 +10,6 @@ defined( 'ABSPATH' ) || exit;
 
 $uid     = get_current_user_id();
 $today   = current_time( 'Y-m-d' );
-$triage  = sap_coord_triage( $uid );
 $mine    = sap_coord_mine( $uid );
 $deleg   = sap_coord_delegated( $uid );
 $auto    = '1' === (string) get_user_meta( $uid, 'sap_coord_auto', true );
@@ -39,7 +38,7 @@ foreach ( $deleg as $t ) {
 $mine_today = count( array_filter( $mine, function ( $t ) use ( $today ) {
 	return '' !== $t['start_date'] && $t['start_date'] <= $today && 'review' !== $t['status'];
 } ) );
-$pane = $triage ? 'triage' : ( $follow['need'] ? 'follow' : 'mine' );
+$pane = $follow['need'] ? 'follow' : 'mine';
 $strip = function ( $name ) use ( $load, $today ) {
 	$o = '<div class="sap-load" data-sap-load="' . esc_attr( $name ) . '">';
 	foreach ( $load as $d => $n ) {
@@ -54,7 +53,7 @@ $strip = function ( $name ) use ( $load, $today ) {
 	<div>
 		<p class="sap-eyebrow">سُکان · هماهنگ‌کننده</p>
 		<h1>میز پیگیری</h1>
-		<p class="sap-muted">کارهایی که به شما می‌رسد را سریع تعیین تکلیف کنید: به مسئول درست واگذار کنید یا برای خودتان تاریخ شروع بگذارید. واگذارشده‌ها را از همین‌جا پیگیری کنید.</p>
+		<p class="sap-muted">کارهای خودتان را برنامه‌ریزی کنید و کارهای واگذارشده را از همین‌جا پیگیری کنید.</p>
 	</div>
 	<label class="sap-switch sap-coord-auto" title="هر روز ساعت ۱۰ صبح برای کارهای واگذارشده‌ای که ۲ روز گزارش نداشته‌اند، خودکار یادآوری (اعلان + ایمیل) می‌رود">
 		<input type="checkbox" data-sap-coord-auto <?php checked( $auto ); ?>>
@@ -68,7 +67,6 @@ $strip = function ( $name ) use ( $load, $today ) {
 
 
 <div class="sap-desk-stats sap-coord-stats">
-	<a href="#" data-sap-coord-pane="triage" class="<?php echo $triage ? 'is-warn' : ''; ?>"><b><?php echo esc_html( sap_num( count( $triage ) ) ); ?></b><span>منتظر تعیین تکلیف</span></a>
 	<a href="#" data-sap-coord-pane="mine" class="<?php echo $mine_today ? 'is-on' : ''; ?>"><b><?php echo esc_html( sap_num( $mine_today ) ); ?></b><span>کار خودم برای امروز</span></a>
 	<a href="#" data-sap-coord-pane="follow"><b><?php echo esc_html( sap_num( $follow['all'] - $follow['done'] ) ); ?></b><span>واگذارشده در جریان</span></a>
 	<a href="#" data-sap-coord-pane="follow" data-filter="need" class="<?php echo $follow['need'] ? 'is-bad' : ''; ?>"><b><?php echo esc_html( sap_num( $follow['need'] ) ); ?></b><span>نیاز به پیگیری</span></a>
@@ -76,69 +74,10 @@ $strip = function ( $name ) use ( $load, $today ) {
 </div>
 
 <nav class="sap-seg-mini sap-coord-tabs">
-	<button type="button" data-sap-coord-pane="triage" class="<?php echo 'triage' === $pane ? 'is-active' : ''; ?>">📥 تعیین تکلیف <em><?php echo esc_html( sap_num( count( $triage ) ) ); ?></em></button>
 	<button type="button" data-sap-coord-pane="mine" class="<?php echo 'mine' === $pane ? 'is-active' : ''; ?>">🙋 کارهای خودم <em><?php echo esc_html( sap_num( count( $mine ) ) ); ?></em></button>
 	<button type="button" data-sap-coord-pane="follow" class="<?php echo 'follow' === $pane ? 'is-active' : ''; ?>">📤 پیگیری واگذارشده‌ها <em><?php echo esc_html( sap_num( $follow['all'] ) ); ?></em></button>
 </nav>
 
-<!-- Triage -->
-<section class="sap-coord-pane" data-pane="triage" <?php echo 'triage' === $pane ? '' : 'hidden'; ?>>
-	<?php if ( $triage ) : ?>
-		<div class="sap-coord-bulk" data-sap-coord-bulk>
-			<label class="sap-check"><input type="checkbox" data-sap-tri-all> انتخاب همه</label>
-			<b data-sap-tri-n>۰</b> انتخاب‌شده ·
-			<select data-sap-bulk-who><option value="">واگذاری گروهی به…</option><?php foreach ( $people as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( $u->display_name . ' (' . sap_num( $loadby[ $u->ID ] ) . ' کار باز)' ); ?></option><?php endforeach; ?></select>
-			<input type="date" data-sap-bulk-due placeholder="ددلاین">
-			<button type="button" class="sap-btn is-primary is-small" data-sap-bulk-go>واگذار کن</button>
-		</div>
-		<div class="sap-tri-list">
-			<?php foreach ( $triage as $t ) : ?>
-				<?php $pj = sap_project( $t['project_id'] ); ?>
-				<article class="sap-tri" data-sap-tri="<?php echo esc_attr( $t['id'] ); ?>" id="tri-<?php echo esc_attr( $t['id'] ); ?>">
-					<header>
-						<input type="checkbox" class="sap-tri-pick" value="<?php echo esc_attr( $t['id'] ); ?>" aria-label="انتخاب">
-						<div class="sap-tri-title">
-							<b><?php echo esc_html( $t['title'] ); ?></b>
-							<span class="sap-tri-meta">
-								<span class="sap-ptag" style="--c:<?php echo esc_attr( sap_member_color( $t['project_id'] + 3 ) ); ?>"><?php echo esc_html( $pj['name'] ?? '' ); ?></span>
-								<?php if ( $t['created_by'] && $t['created_by'] !== $uid ) : ?><small class="sap-muted">از <?php echo esc_html( sap_user_name( $t['created_by'] ) ); ?></small><?php endif; ?>
-								<small class="<?php echo $t['due_date'] && $t['due_date'] < $today ? 'is-bad' : 'sap-muted'; ?>"><?php echo esc_html( $t['due_date'] ? 'ددلاین ' . sap_jdate( $t['due_date'], 'day' ) : 'بدون ددلاین' ); ?></small>
-								<?php if ( $t['checklist'] ) : ?><small class="sap-muted">✅ <?php echo esc_html( sap_num( count( $t['checklist'] ) ) ); ?> مورد</small><?php endif; ?>
-							</span>
-						</div>
-						<div class="sap-tri-choose">
-							<button type="button" class="sap-btn is-primary is-small" data-sap-tri-mode="delegate">📤 واگذاری</button>
-							<button type="button" class="sap-btn is-soft is-small" data-sap-tri-mode="own">🙋 خودم انجام می‌دهم</button>
-						</div>
-					</header>
-					<?php if ( '' !== trim( $t['notes'] ) ) : ?><div class="sap-tri-notes"><?php echo esc_html( mb_strimwidth( preg_replace( '/\s+/u', ' ', $t['notes'] ), 0, 220, '…' ) ); ?></div><?php endif; ?>
-
-					<form class="sap-tri-form sap-form" data-sap-tri-form="delegate" hidden>
-						<div class="sap-grid-2">
-							<label>مسئول انجام<select name="assignee" required><option value="">— انتخاب کنید —</option><?php foreach ( $people as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( $u->display_name . ' · ' . sap_num( $loadby[ $u->ID ] ) . ' کار باز' ); ?></option><?php endforeach; ?></select></label>
-							<label>ددلاین<input type="date" name="due_date" value="<?php echo esc_attr( (string) $t['due_date'] ); ?>" required></label>
-						</div>
-						<label>شرح کار برای مسئول (قابل ویرایش)<textarea name="notes" rows="4"><?php echo esc_textarea( $t['notes'] ); ?></textarea></label>
-						<?php sap_view( 'checklist-field', array( 'items' => $t['checklist'] ) ); ?>
-						<div class="sap-form-foot"><button class="sap-btn is-primary" type="submit">📤 واگذار کن و بعدی</button><small class="sap-muted">کار به «در حال انجام» می‌رود، در گزارش‌های کار «واگذار شد» ثبت می‌شود و برای مسئول اعلان و ایمیل می‌رود.</small></div>
-					</form>
-
-					<form class="sap-tri-form sap-form" data-sap-tri-form="own" hidden>
-						<p class="sap-label">از کدام روز شروع می‌کنید؟ <small class="sap-muted">عدد زیر هر روز = تعداد کارهای شما در آن روز</small></p>
-						<?php echo $strip( 'start_date' ); // phpcs:ignore ?>
-						<div class="sap-grid-2">
-							<label>تاریخ شروع<input type="date" name="start_date" required></label>
-							<label>ددلاین<input type="date" name="due_date" value="<?php echo esc_attr( (string) $t['due_date'] ); ?>"></label>
-						</div>
-						<div class="sap-form-foot"><button class="sap-btn is-primary" type="submit">🗓️ برنامه‌ریزی و بعدی</button></div>
-					</form>
-				</article>
-			<?php endforeach; ?>
-		</div>
-	<?php else : ?>
-		<div class="sap-empty sap-empty-good"><?php echo sap_icon( 'check', 32 ); // phpcs:ignore ?><p>همه کارها تعیین تکلیف شده‌اند. 🌿</p></div>
-	<?php endif; ?>
-</section>
 
 <!-- Own tasks -->
 <section class="sap-coord-pane" data-pane="mine" <?php echo 'mine' === $pane ? '' : 'hidden'; ?>>

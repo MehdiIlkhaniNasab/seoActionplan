@@ -52,7 +52,7 @@ $link     = function ( $key, $url, $icon, $label, $badge = 0 ) use ( $nav ) {
 			if ( $manager ) {
 				$link( 'dashboard', sap_url(), 'grid', 'داشبورد' );
 				if ( sap_is_coord() ) {
-					$link( 'coord', sap_url( 'coord' ), 'target', 'میز پیگیری', count( sap_coord_triage( $user->ID ) ) );
+					$link( 'coord', sap_url( 'coord' ), 'target', 'میز پیگیری', 0 );
 				}
 				$link( 'desk', sap_url( 'desk' ), 'inbox', 'میز کار', sap_desk_count() );
 				$link( 'calendar', sap_url( 'calendar' ), 'calendar', 'تقویم کارها' );

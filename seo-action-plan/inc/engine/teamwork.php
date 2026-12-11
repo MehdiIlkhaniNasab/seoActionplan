@@ -285,7 +285,7 @@ function sap_task_open_days( $t ) {
  * @param string $state progress | blocked.
  * @return array|WP_Error
  */
-function sap_task_progress_add( $task, $text, $state = 'progress', $why = '' ) {
+function sap_task_progress_add( $task, $text, $state = 'progress', $why = '', $att = array() ) {
 	$text = trim( sanitize_textarea_field( (string) $text ) );
 	$why  = trim( sanitize_text_field( (string) $why ) );
 	if ( '' === $text ) {
@@ -299,7 +299,7 @@ function sap_task_progress_add( $task, $text, $state = 'progress', $why = '' ) {
 		return new WP_Error( 'sap_prog', 'علت گیر کردن یا منتظر چه چیزی هستید را بنویسید.' );
 	}
 	$list   = $task['progress'];
-	$list[] = array( 'u' => get_current_user_id(), 'at' => sap_now(), 'text' => mb_substr( $text, 0, 3000 ), 'state' => $state, 'why' => mb_substr( $why, 0, 300 ) );
+	$list[] = array_filter( array( 'u' => get_current_user_id(), 'at' => sap_now(), 'text' => mb_substr( $text, 0, 3000 ), 'state' => $state, 'why' => mb_substr( $why, 0, 300 ), 'att' => array_values( (array) $att ) ) );
 	$data   = array( 'progress' => array_slice( $list, -200 ) );
 	if ( 'blocked' === $state ) {
 		$data['status']      = 'waiting';
@@ -427,7 +427,19 @@ function sap_task_quick_view( $t ) {
 		'avatar'   => $t['assignee'] ? sap_avatar( $t['assignee'], 22 ) : '',
 		'due'      => $t['due_date'] ? sap_jdate( $t['due_date'] ) : '—',
 		'due_cls'  => $late ? 'is-late' : ( $t['due_date'] === $today ? 'is-today' : '' ),
+		'state'    => sap_task_card_state( $t ),
 	);
+}
+
+/**
+ * The state on a card (the delay has its own chip there): [label, class].
+ */
+function sap_task_card_state( $t ) {
+	$c = sap_task_state_chip( $t );
+	if ( 'late' === sap_task_bucket( $t ) ) {
+		$c = in_array( $t['status'], array( 'doing', 'waiting' ), true ) ? array( 'در حال انجام', 'is-info' ) : array( 'هنوز شروع نشده', 'is-soft' );
+	}
+	return $c;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1107,7 +1119,20 @@ add_action( 'rest_api_init', function () {
 			if ( is_wp_error( $t ) ) {
 				return $t;
 			}
-			$r = sap_task_progress_add( $t, (string) $req->get_param( 'text' ), sanitize_key( (string) $req->get_param( 'state' ) ), (string) $req->get_param( 'why' ) );
+			// Images or files of the day's work go with the report.
+			$att   = array();
+			$files = (array) ( $req->get_file_params()['files'] ?? array() );
+			foreach ( (array) ( $files['name'] ?? array() ) as $i => $name ) {
+				$a = sap_task_attach_file( $t, array( 'name' => $name, 'type' => $files['type'][ $i ], 'tmp_name' => $files['tmp_name'][ $i ], 'error' => $files['error'][ $i ], 'size' => $files['size'][ $i ] ) );
+				if ( is_wp_error( $a ) ) {
+					return $a;
+				}
+				$att[] = $a;
+				if ( count( $att ) >= 6 ) {
+					break;
+				}
+			}
+			$r = sap_task_progress_add( $t, (string) $req->get_param( 'text' ), sanitize_key( (string) $req->get_param( 'state' ) ), (string) $req->get_param( 'why' ), $att );
 			return is_wp_error( $r ) ? $r : array_merge( array( 'ok' => true ), $r );
 		},
 	) );

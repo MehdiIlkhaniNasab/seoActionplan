@@ -298,84 +298,95 @@ endif;
 	</span>
 </div>
 
-<div class="sap-board-wrap"><div class="sap-board">
-	<?php
-	foreach ( $cols as $status => $items ) :
-		if ( 'inbox' === $status && ! $items ) {
-			continue;
+<?php
+// The month by weeks: every task in the week of its deadline, its state on the card.
+$board = array();
+foreach ( array( 'inbox', 'next', 'doing', 'waiting', 'review', 'done' ) as $st ) {
+	$board = array_merge( $board, $cols[ $st ] );
+}
+$today_w = current_time( 'Y-m-d' );
+if ( $all_p ) {
+	// All months: one column per month.
+	$by_p = array();
+	foreach ( $board as $t ) {
+		$by_p[ $t['period'] ?: '' ][] = $t;
+	}
+	krsort( $by_p );
+	$wcols = array();
+	foreach ( $by_p as $pk => $list ) {
+		$wcols[] = array( 'label' => '' !== $pk ? sap_period_label( $pk ) : 'بدون ماه', 'days' => '', 'tasks' => $list, 'to' => '', 'from' => '', 'len' => 0, 'drop' => false );
+	}
+	$none = array();
+} else {
+	$placed = sap_weeks_place( $board, $period, $pid );
+	$wcols  = $placed['weeks'];
+	$none   = $placed['none'];
+	list( $ps, $pe ) = sap_period_range( $period, $pid );
+	$plen = max( 1, (int) round( ( strtotime( $pe ) - strtotime( $ps ) ) / DAY_IN_SECONDS ) + 1 );
+}
+$week_card = function ( $list ) use ( $args ) {
+	$open = array_values( array_filter( $list, function ( $t ) {
+		return 'done' !== $t['status'];
+	} ) );
+	$done = array_values( array_filter( $list, function ( $t ) {
+		return 'done' === $t['status'];
+	} ) );
+	foreach ( $open as $t ) {
+		sap_view( 'task-card', array_merge( $args, array( 't' => $t ) ) );
+	}
+	if ( ! $list ) {
+		echo '<p class="sap-muted sap-col-empty">کاری در این هفته نیست</p>';
+	}
+	if ( $done ) {
+		printf( '<details class="sap-week-done" %s><summary>%s کار انجام شد</summary>', count( $done ) <= 3 ? 'open' : '', esc_html( sap_num( count( $done ) ) ) );
+		foreach ( $done as $t ) {
+			sap_view( 'task-card', array_merge( $args, array( 't' => $t ) ) );
 		}
-		?>
-		<?php
-		// Done: newest first, compact; past 15 the column keeps the latest 8 and the
-		// rest open in a searchable archive grouped by week.
-		$archive = array();
-		if ( 'done' === $status ) {
-			usort( $items, function ( $a, $b ) {
-				return strcmp( (string) ( $b['done_at'] ?: $b['updated_at'] ?? '' ), (string) ( $a['done_at'] ?: $a['updated_at'] ?? '' ) );
-			} );
-			if ( count( $items ) > 15 ) {
-				$archive = array_slice( $items, 8 ); // Older ones; the newest 8 stay in the column.
-				$items   = array_slice( $items, 0, 8 );
-			}
-		}
-		?>
-		<section class="sap-col is-<?php echo esc_attr( $status ); ?>" data-sap-col="<?php echo esc_attr( $status ); ?>">
-			<h3><?php echo esc_html( sap_task_statuses()[ $status ] ); ?><small data-sap-col-n><?php echo esc_html( sap_num( count( $archive ) + count( $items ) ) ); ?></small></h3>
-			<?php
-			foreach ( $items as $t ) {
-				sap_view( 'task-card', array_merge( $args, array( 't' => $t ) ) );
-			}
-			if ( ! $items ) {
-				echo '<p class="sap-muted sap-col-empty">—</p>';
-			}
-			?>
-			<?php if ( $archive ) : ?>
-				<button type="button" class="sap-done-more" data-sap-done-open>
-					<b><?php echo esc_html( sprintf( '%s کار قدیمی‌تر', sap_num( count( $archive ) ) ) ); ?></b>
-					<small>دسته‌بندی‌شده بر اساس هفته، با جستجو</small>
-				</button>
-			<?php endif; ?>
+		echo '</details>';
+	}
+};
+// The deadline a card gets when it is dropped on a week: its last working day (Thursday rather than Friday).
+$drop_day = function ( $w ) {
+	$to = $w['to'];
+	if ( 5 === (int) gmdate( 'w', strtotime( $to ) ) && $to > $w['from'] ) {
+		$to = gmdate( 'Y-m-d', strtotime( $to . ' -1 day' ) );
+	}
+	return $to;
+};
+?>
+<div class="sap-board-wrap"><div class="sap-board is-weeks" data-sap-weeks>
+	<?php if ( $none ) : ?>
+		<section class="sap-col sap-week is-none" data-sap-week="" aria-label="کارهای بدون ددلاین">
+			<header class="sap-week-head">
+				<h3>زمان‌بندی نشده <em><?php echo esc_html( sap_num( count( $none ) ) ); ?></em></h3>
+				<p class="sap-week-sub">ددلاین ندارند؛ به هفته‌ای بکشید تا زمان بگیرند.</p>
+			</header>
+			<?php $week_card( $none ); ?>
 		</section>
-		<?php if ( $archive ) : ?>
-			<?php
-			$weeks = array();
-			$now   = strtotime( current_time( 'Y-m-d' ) );
-			foreach ( $archive as $t ) {
-				$d    = substr( (string) ( $t['done_at'] ?: $t['updated_at'] ?? '' ), 0, 10 );
-				$ago  = $d ? (int) floor( ( $now - strtotime( $d ) ) / ( 7 * DAY_IN_SECONDS ) ) : 99;
-				$key  = 0 === $ago ? 'این هفته' : ( 1 === $ago ? 'هفته قبل' : ( $ago < 5 ? sap_num( $ago ) . ' هفته پیش' : 'قدیمی‌تر' ) );
-				$weeks[ $key ][] = $t;
-			}
-			$people = array_filter( array_unique( array_map( 'intval', array_column( $archive, 'assignee' ) ) ) );
-			?>
-			<div class="sap-done-all" data-sap-done-all hidden role="dialog" aria-modal="true" aria-label="کارهای انجام‌شده">
-				<div class="sap-done-box">
-					<header>
-						<div><h2>کارهای انجام‌شده</h2><p class="sap-muted sap-small"><?php echo esc_html( sprintf( '%s کار قدیمی‌تر از ۸ کار آخر ستون · %s', sap_num( count( $archive ) ), sap_period_label( $period ) ) ); ?></p></div>
-						<button type="button" class="sap-icon-btn" data-sap-done-close aria-label="بستن"><?php echo sap_icon( 'x', 16 ); // phpcs:ignore ?></button>
-					</header>
-					<div class="sap-done-tools">
-						<input type="search" placeholder="جستجو در عنوان کارها…" data-sap-done-q>
-						<div class="sap-seg-mini" data-sap-done-who>
-							<button type="button" class="is-active" data-u="">همه</button>
-							<?php foreach ( $people as $uid ) : ?><button type="button" data-u="<?php echo esc_attr( $uid ); ?>"><?php echo esc_html( sap_first_name( sap_user_name( $uid ) ) ); ?></button><?php endforeach; ?>
-						</div>
+	<?php endif; ?>
+	<?php foreach ( $wcols as $w ) : ?>
+		<?php
+		$st   = sap_weeks_stats( $w['tasks'] );
+		$now  = '' !== $w['from'] && $today_w >= $w['from'] && $today_w <= $w['to'];
+		$past = '' !== $w['to'] && $w['to'] < $today_w;
+		$wcap = ! $all_p && $cap ? round( $cap * $w['len'] / $plen ) : 0;
+		$pct  = $st['n'] ? round( 100 * $st['done'] / $st['n'] ) : 0;
+		?>
+		<section class="sap-col sap-week<?php echo $now ? ' is-now' : ''; ?><?php echo $past ? ' is-past' : ''; ?>" <?php echo $all_p ? '' : 'data-sap-week="' . esc_attr( $drop_day( $w ) ) . '"'; ?> aria-label="<?php echo esc_attr( $w['label'] ); ?>">
+			<header class="sap-week-head">
+				<h3><?php echo esc_html( $w['label'] ); ?><?php if ( $now ) : ?> <b class="sap-week-now">این هفته</b><?php endif; ?></h3>
+				<?php if ( '' !== $w['days'] ) : ?><p class="sap-week-sub"><?php echo esc_html( $w['days'] ); ?></p><?php endif; ?>
+				<?php if ( $st['n'] ) : ?>
+					<div class="sap-week-meta">
+						<span><b><?php echo esc_html( sap_num( $st['done'] ) ); ?></b> از <?php echo esc_html( sap_num( $st['n'] ) ); ?> انجام شد</span>
+						<?php if ( $wcap ) : ?><span class="<?php echo $st['hours'] > $wcap ? 'is-over' : ''; ?>" title="ساعت برآوردی کارهای این هفته در برابر سهم این هفته از ظرفیت ماهانه پروژه"><?php echo esc_html( sap_num( $st['hours'], 1 ) . ' / ' . sap_num( $wcap ) ); ?> ساعت</span><?php endif; ?>
+						<?php if ( $st['late'] ) : ?><span class="is-late"><?php echo esc_html( sap_num( $st['late'] ) ); ?> عقب‌افتاده</span><?php endif; ?>
 					</div>
-					<div class="sap-done-weeks">
-						<?php foreach ( $weeks as $label => $list ) : ?>
-							<section class="sap-done-week" data-sap-done-week>
-								<h3><?php echo esc_html( $label ); ?> <small><?php echo esc_html( sap_num( count( $list ) ) ); ?></small></h3>
-								<div class="sap-stack">
-									<?php foreach ( $list as $t ) : ?>
-										<div class="sap-done-item" data-u="<?php echo esc_attr( (int) $t['assignee'] ); ?>" data-q="<?php echo esc_attr( mb_strtolower( $t['title'] ) ); ?>"><?php sap_view( 'task-card', array_merge( $args, array( 't' => $t ) ) ); ?></div>
-									<?php endforeach; ?>
-								</div>
-							</section>
-						<?php endforeach; ?>
-					</div>
-				</div>
-			</div>
-		<?php endif; ?>
+					<i class="sap-week-bar" style="--p:<?php echo esc_attr( $pct ); ?>%" aria-hidden="true"></i>
+				<?php endif; ?>
+			</header>
+			<?php $week_card( $w['tasks'] ); ?>
+		</section>
 	<?php endforeach; ?>
 </div></div>
 

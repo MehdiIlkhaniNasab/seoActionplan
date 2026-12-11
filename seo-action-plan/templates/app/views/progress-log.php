@@ -37,6 +37,7 @@ if ( ! $list && ! $form ) {
 					<label><input type="radio" name="state" value="blocked"><span>⚠️ گیر کرده</span></label>
 				</div>
 				<input type="text" name="why" data-sap-plog-why placeholder="علت / منتظر چه چیزی؟ (مثلاً تأیید اینماد، پاسخ کارفرما)" hidden>
+				<label class="sap-btn is-ghost is-small sap-file-btn" title="تصویر یا فایل کار امروز (تا ۶ فایل، هر کدام تا ۸ مگابایت)"><?php echo sap_icon( 'image', 14 ); // phpcs:ignore ?><span data-sap-plog-fn>پیوست</span><input type="file" name="files[]" accept="image/*,application/pdf,.doc,.docx,.xlsx,.csv,.zip" multiple data-sap-plog-files hidden></label>
 				<button class="sap-btn is-primary is-small" type="submit"><?php echo sap_icon( 'send', 13 ); // phpcs:ignore ?>ثبت گزارش امروز</button>
 			</div>
 		</form>
@@ -56,6 +57,9 @@ if ( ! $list && ! $form ) {
 							<?php if ( $can_e && $own ) : ?><button type="button" class="sap-linkbtn sap-plog-edit" data-sap-pedit aria-label="ویرایش این گزارش">ویرایش</button><?php endif; ?>
 						</span>
 						<p data-sap-ptext><?php echo nl2br( esc_html( $p['text'] ) ); ?></p>
+						<?php if ( ! empty( $p['att'] ) ) : ?>
+							<div class="sap-att-list sap-plog-att"><?php foreach ( (array) $p['att'] as $a ) : ?><a class="sap-att<?php echo 'image' === ( $a['type'] ?? '' ) ? ' is-img' : ''; ?>" href="<?php echo esc_url( $a['url'] ); ?>" target="_blank" rel="noopener"><?php echo 'image' === ( $a['type'] ?? '' ) ? '<img src="' . esc_url( $a['url'] ) . '" alt="" loading="lazy">' : esc_html( (string) ( $a['name'] ?? 'فایل' ) ); ?></a><?php endforeach; ?></div>
+						<?php endif; ?>
 						<?php if ( $can_e && ! empty( $p['orig'] ) ) : ?><details class="sap-plog-orig"><summary>متن اصلی عضو</summary><p><?php echo nl2br( esc_html( $p['orig'] ) ); ?></p></details><?php endif; ?>
 						<?php if ( 'blocked' === ( $p['state'] ?? '' ) ) : ?><p class="sap-plog-why">⚠️ گیر کرده: <?php echo esc_html( $p['why'] ); ?></p><?php endif; ?>
 					</div>

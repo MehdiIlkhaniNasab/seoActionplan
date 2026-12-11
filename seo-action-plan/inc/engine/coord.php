@@ -2,7 +2,7 @@
 /**
  * Coordinator («هماهنگ‌کننده و پیگیری»): many tasks land on this person, most of
  * them to hand over to the right member and follow up. Their desk turns that into
- * a quick routine: a triage queue (delegate or keep), a plan for their own tasks
+ * a quick routine: a plan for their own tasks
  * with a start date chosen against their workload, and a follow-up board of
  * everything they delegated — with reminders, follow-up notes and an optional
  * automatic daily reminder.
@@ -20,25 +20,10 @@ function sap_coord_open_statuses() {
 }
 
 /**
- * Tasks waiting for a decision: assigned to the coordinator, not delegated and not planned yet.
- */
-function sap_coord_triage( $uid ) {
-	$out = array_values( array_filter( sap_tasks( array( 'assignee' => $uid, 'status' => sap_coord_open_statuses() ) ), function ( $t ) {
-		return ! $t['coord_id'] && '' === $t['start_date'];
-	} ) );
-	usort( $out, function ( $a, $b ) {
-		return array( (string) ( $a['due_date'] ?: '9999' ), $a['id'] ) <=> array( (string) ( $b['due_date'] ?: '9999' ), $b['id'] );
-	} );
-	return $out;
-}
-
-/**
  * The coordinator's own planned tasks (start date chosen), by start date.
  */
 function sap_coord_mine( $uid ) {
-	$out = array_values( array_filter( sap_tasks( array( 'assignee' => $uid, 'status' => array_merge( sap_coord_open_statuses(), array( 'review' ) ) ) ), function ( $t ) {
-		return $t['coord_id'] || '' !== $t['start_date'];
-	} ) );
+	$out = sap_tasks( array( 'assignee' => $uid, 'status' => array_merge( sap_coord_open_statuses(), array( 'review' ) ) ) ); // All of their own open work.
 	usort( $out, function ( $a, $b ) {
 		return array( (string) ( $a['start_date'] ?: $a['due_date'] ?: '9999' ), (string) ( $a['due_date'] ?: '9999' ) ) <=> array( (string) ( $b['start_date'] ?: $b['due_date'] ?: '9999' ), (string) ( $b['due_date'] ?: '9999' ) );
 	} );

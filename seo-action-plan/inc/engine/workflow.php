@@ -92,8 +92,19 @@ function sap_days_late( $date ) {
  * @return array|WP_Error
  */
 function sap_task_submit( $task, $result, $spent = null, $attachments = null ) {
-	if ( '' === trim( (string) $result ) ) {
-		return new WP_Error( 'sap_report', 'گزارش کار را بنویسید: دقیقاً چه کاری انجام شد.' );
+	// The checklist is the backbone of the report: each item with its tick.
+	$items = (array) $task['checklist'];
+	$all   = $items && count( array_filter( $items, function ( $i ) {
+		return ! empty( $i['d'] );
+	} ) ) === count( $items );
+	if ( '' === trim( (string) $result ) && ! $all ) {
+		return new WP_Error( 'sap_report', $items ? 'همه آیتم‌های چک‌لیست تیک نخورده‌اند؛ یا تیک بزنید یا در گزارش بنویسید چرا.' : 'گزارش کار را بنویسید: دقیقاً چه کاری انجام شد.' );
+	}
+	if ( $items && false === mb_strpos( (string) $result, 'چک‌لیست کار:' ) ) {
+		$lines = array_map( function ( $i ) {
+			return ( ! empty( $i['d'] ) ? '✓ ' : '✗ ' ) . $i['t'];
+		}, $items );
+		$result = trim( trim( (string) $result ) . "\n\nچک‌لیست کار:\n" . implode( "\n", $lines ) );
 	}
 	$data = array( 'result' => $result );
 	if ( null !== $spent ) {
@@ -302,6 +313,11 @@ function sap_pm_propose( $data ) {
 	if ( '' !== $dup ) {
 		return new WP_Error( 'sap_dup', $dup );
 	}
+	// The quality gate (stricter for a project manager: description and deadline too).
+	$bad = sap_task_quality_error( array( 'title' => $data['title'], 'notes' => $data['notes'] ?? '', 'checklist' => $data['checklist'] ?? '', 'due_date' => $data['due_date'] ?? '', 'effort' => $data['effort'] ?? 0, 'url' => $data['url'] ?? '' ), ! sap_can() );
+	if ( '' !== $bad ) {
+		return new WP_Error( 'sap_quality', $bad );
+	}
 	$secs = sap_sections( $p );
 	$id = sap_task_save( array(
 		'project_id' => $p['id'],
@@ -346,35 +362,43 @@ function sap_pm_propose( $data ) {
  */
 function sap_ai_task_brief( $f ) {
 	$p      = sap_project( absint( $f['project_id'] ?? 0 ) );
+	$str    = array( 'type' => 'string' );
 	$schema = array(
 		'type'                 => 'object',
 		'additionalProperties' => false,
-		'required'             => array( 'goal', 'steps', 'output', 'report', 'tips', 'checklist' ),
+		'required'             => array( 'title', 'goal', 'checklist', 'output', 'acceptance', 'report', 'tips', 'split' ),
 		'properties'           => array(
-			'checklist' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
-			'goal'   => array( 'type' => 'string' ),
-			'steps'  => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
-			'output' => array( 'type' => 'string' ),
-			'report' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
-			'tips'   => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
+			'title'      => $str,
+			'goal'       => $str,
+			'checklist'  => array( 'type' => 'array', 'items' => $str ),
+			'output'     => $str,
+			'acceptance' => array( 'type' => 'array', 'items' => $str ),
+			'report'     => array( 'type' => 'array', 'items' => $str ),
+			'tips'       => array( 'type' => 'array', 'items' => $str ),
+			'split'      => $str,
 		),
 	);
-	$system = 'تو سرپرست یک تیم سئو هستی و برای عضو تیم شرح کار می‌نویسی. فارسی ساده، دقیق و قابل اجرا بنویس؛ بدون کلی‌گویی. فقط بر اساس اطلاعات داده‌شده؛ چیزی از خودت درباره سایت نساز.';
+	$system = 'تو مدیر پروژه‌ای باتجربه هستی و کار را برای عضو تیم طوری تعریف می‌کنی که شفاف، مشخص، قابل اندازه‌گیری، شدنی در زمانش و بدون ابهام باشد. فارسی ساده و دقیق با نیم‌فاصله درست؛ بدون کلی‌گویی. فقط بر اساس اطلاعات داده‌شده؛ چیزی درباره سایت از خودت نساز.';
 	$user   = "اطلاعات کار:\n" . wp_json_encode( array(
 		'project'     => $p['name'] ?? '',
 		'site'        => $p['site_url'] ?? '',
 		'title'       => (string) ( $f['title'] ?? '' ),
 		'type'        => sap_context_label( (string) ( $f['context'] ?? '' ) ),
 		'page'        => (string) ( $f['url'] ?? '' ),
-		'description' => mb_substr( (string) ( $f['notes'] ?? '' ), 0, 3000 ),
-	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "\n\nبنویس: goal = هدف کار در یک جمله؛ steps = ۳ تا ۸ قدم دقیق و پشت سر هم؛ output = خروجی نهایی که باید تحویل شود؛ report = ۳ تا ۶ مورد که عضو باید دقیقاً در «گزارش کار» بنویسد (مثلاً آدرس صفحه، تایتل قبل و بعد، تعداد موارد، لینک فایل)، به شکل قالب پرکردنی؛ tips = حداکثر ۳ نکته یا اشتباه رایج؛ checklist = فقط اگر کار از چند واحد جدا و قابل شمارش تشکیل شده (مثلاً ۹ محصول برای آپلود، ۵ مقاله، ۲۰ صفحه)، برای هر واحد یک آیتم کوتاه (نام واحد اگر مشخص است، وگرنه «محصول ۱»…)؛ در غیر این صورت آرایه خالی.";
-	$r = sap_ai_request( $system, $user, $schema, array( 'purpose' => 'help', 'max_tokens' => 1800 ) );
+		'deadline'    => (string) ( $f['due_date'] ?? '' ),
+		'description' => mb_substr( (string) ( $f['notes'] ?? '' ), 0, 4000 ),
+	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "\n\nبنویس:\n- title: عنوان دقیق و اجرایی = فعل + موضوع مشخص + تعداد یا صفحه (اگر عنوان فعلی دقیق است، همان را برگردان). عنوان کلی مثل «بررسی سایت و تغییرات لازم» قبول نیست.\n- goal: هدف در یک جمله.\n- checklist: کل کار به‌صورت آیتم‌های قابل تیک، ۳ تا ۱۵ مورد، هر آیتم یک اقدام مشخص با خروجی روشن، به ترتیب انجام؛ طوری که تیک خوردن همه آیتم‌ها یعنی کار ۱۰۰٪ انجام شده. اگر کار از واحدهای قابل شمارش است (۹ محصول، ۵ مقاله)، برای هر واحد یک آیتم. همه کارهایی که در توضیحات به‌صورت متن آمده باید آیتم شوند.\n- output: خروجی نهایی که تحویل می‌شود.\n- acceptance: ۲ تا ۴ معیار تحویل قابل بررسی (کار کی «انجام‌شده» حساب می‌شود).\n- report: ۲ تا ۵ مورد که عضو باید در گزارش کار بنویسد (قالب پرکردنی).\n- tips: حداکثر ۳ نکته یا اشتباه رایج.\n- split: اگر حجم کار برای یک کار یا ددلاینش زیاد است، پیشنهاد فازبندی در یک جمله (مثلاً «هر هفته ۲۰۰ محصول، ۱۰ کار هفتگی»)؛ وگرنه رشته خالی.";
+	$r = sap_ai_request( $system, $user, $schema, array( 'purpose' => 'assist', 'max_tokens' => 2600 ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	$lines   = array( '🎯 هدف: ' . trim( (string) $r['goal'] ), '', '🪜 مراحل انجام:' );
-	foreach ( (array) $r['steps'] as $i => $st ) {
-		$lines[] = sap_num( $i + 1 ) . '. ' . trim( (string) $st );
+	$lines = array( '🎯 هدف: ' . trim( (string) $r['goal'] ), '', '📦 خروجی: ' . trim( (string) $r['output'] ) );
+	if ( ! empty( $r['acceptance'] ) ) {
+		$lines[] = '';
+		$lines[] = '✅ معیار تحویل:';
+		foreach ( (array) $r['acceptance'] as $a ) {
+			$lines[] = '- ' . trim( (string) $a );
+		}
 	}
 	if ( ! empty( $r['tips'] ) ) {
 		$lines[] = '';
@@ -391,7 +415,7 @@ function sap_ai_task_brief( $f ) {
 	$check = array_slice( array_values( array_filter( array_map( function ( $x ) {
 		return trim( sanitize_text_field( (string) $x ) );
 	}, (array) ( $r['checklist'] ?? array() ) ), 'strlen' ) ), 0, 60 );
-	return array( 'notes' => implode( "\n", $lines ), 'outcome' => trim( (string) $r['output'] ), 'checklist' => $check );
+	return array( 'notes' => implode( "\n", $lines ), 'outcome' => trim( (string) $r['output'] ), 'checklist' => $check, 'title' => trim( sanitize_text_field( (string) $r['title'] ) ), 'split' => trim( (string) $r['split'] ) );
 }
 
 /**
@@ -606,6 +630,7 @@ add_action( 'rest_api_init', function () {
 				'notes'      => (string) $req->get_param( 'notes' ),
 				'context'    => sanitize_key( (string) $req->get_param( 'context' ) ),
 				'url'        => esc_url_raw( (string) $req->get_param( 'url' ) ),
+				'due_date'   => sanitize_text_field( (string) $req->get_param( 'due_date' ) ),
 			) );
 			if ( is_wp_error( $r ) ) {
 				return $r;
@@ -621,7 +646,7 @@ add_action( 'rest_api_init', function () {
 				}
 				sap_task_save( $save, $tid );
 			}
-			return array( 'ok' => true, 'notes' => $r['notes'], 'outcome' => $r['outcome'], 'checklist' => $r['checklist'], 'checklist_saved' => $saved_check );
+			return array( 'ok' => true, 'notes' => $r['notes'], 'outcome' => $r['outcome'], 'checklist' => $r['checklist'], 'checklist_saved' => $saved_check, 'title' => $r['title'], 'split' => $r['split'] );
 		},
 	) );
 } );

@@ -523,6 +523,11 @@ add_action( 'admin_post_sap_task_save', function () {
 		if ( '' !== $dup ) {
 			sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ) . '#capture', $dup, false );
 		}
+		// The quality gate: a vague, unmeasurable or impossible task is not saved.
+		$bad = sap_task_quality_error( array( 'title' => $data['title'], 'notes' => $data['notes'] ?? '', 'checklist' => $data['checklist'] ?? '', 'due_date' => $data['due_date'] ?? '', 'effort' => $data['effort'] ?? 0, 'url' => $data['url'] ?? '' ) );
+		if ( '' !== $bad ) {
+			sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ) . '#capture', $bad, false );
+		}
 	}
 	if ( $id && ! sap_can() && 'done' === ( $data['status'] ?? '' ) ) {
 		$r = sap_task_submit( $task, (string) ( $data['result'] ?? $task['result'] ), $data['spent'] ?? null );

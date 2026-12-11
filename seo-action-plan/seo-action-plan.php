@@ -66,6 +66,8 @@ foreach ( array(
 	'engine/sections',
 	'engine/mind',
 	'engine/drafts',
+	'engine/weeks',
+	'engine/quality',
 	'engine/ideas',
 	'engine/ideas-pool',
 	'engine/calendar',
