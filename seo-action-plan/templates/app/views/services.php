@@ -1,8 +1,9 @@
 <?php
 /**
- * «خدمات»: the agency's services, each with its full checklist (imported from the
- * Excel layout). Every item can say who does it, whether it is counted (product,
- * article…) and how long one takes — the planner builds on these numbers.
+ * «خدمات و چک‌لیست‌ها»: the agency's playbooks. A rail of services on one side;
+ * the chosen service's checklist on the other, stage by stage, edited in place
+ * (stages and items added, renamed, moved, removed). Each service keeps a Google
+ * Sheet of its checklist that follows every change.
  *
  * @package SeoActionPlan
  */
@@ -11,72 +12,162 @@ defined( 'ABSPATH' ) || exit;
 
 $services = sap_services();
 $roles    = sap_service_roles();
+// phpcs:ignore WordPress.Security.NonceVerification
+$cur_id   = isset( $_GET['s'] ) ? sanitize_key( wp_unslash( $_GET['s'] ) ) : (string) array_key_first( $services );
+$cur      = $services[ $cur_id ] ?? null;
+$adding   = ! $cur || isset( $_GET['new'] ); // phpcs:ignore WordPress.Security.NonceVerification
+$sheet_ok = sap_google_connected() && sap_google_has_sheets();
+// WP-Cron missed the sheet update (no visits): send it now, once it is two minutes old.
+$dirty = $cur ? get_transient( 'sap_svc_dirty_' . $cur_id ) : false;
+if ( $dirty && $sheet_ok && time() - (int) $dirty > 120 ) {
+	do_action( 'sap_service_sheet_push', $cur_id );
+}
+$sum      = function ( $sv ) {
+	$items = sap_service_items( $sv );
+	$min   = 0;
+	foreach ( $items as $it ) {
+		$min += (int) $it['min'];
+	}
+	return array( 'n' => count( $items ), 'counted' => count( array_filter( $items, function ( $i ) {
+		return '' !== $i['unit'];
+	} ) ), 'hours' => round( $min / 60 ) );
+};
 ?>
-<header class="sap-head">
+<header class="sap-head sap-pb-headline">
 	<div>
-		<p class="sap-eyebrow">سُکان</p>
 		<h1>خدمات و چک‌لیست‌ها</h1>
-		<p class="sap-muted">هر خدمت (طراحی سایت، بهینه‌سازی ترب، باسلام…) یک چک‌لیست کامل صفر تا صد دارد. در شناسنامه هر پروژه خدمت را اضافه می‌کنید، آیتم‌های لازم نداشته را کنار می‌گذارید و تعدادها را می‌دهید؛ برنامه‌ریز از روی همین‌ها کارها را می‌سازد.</p>
+		<p class="sap-muted">چک‌لیست صفر تا صد هر خدمت. در شناسنامه پروژه همین‌ها انتخاب می‌شوند و برنامه‌ریز کارها را از رویشان می‌سازد.</p>
 	</div>
+	<a class="sap-btn is-primary" href="<?php echo esc_url( sap_url( 'services', array( 'new' => 1 ) ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?>خدمت جدید</a>
 </header>
 
-<section class="sap-panel sap-svc-new">
-	<h2>خدمت جدید</h2>
-	<form class="sap-form" data-sap-svc-form>
-		<input type="hidden" name="id" value="">
-		<div class="sap-grid-2">
-			<label>نام خدمت<input type="text" name="name" required maxlength="80" placeholder="مثلاً: بهینه‌سازی ترب"></label>
-			<label>فایل چک‌لیست (اکسل یا CSV)<input type="file" name="file" accept=".xlsx,.csv" required></label>
-		</div>
-		<label>شرح کوتاه (اختیاری)<input type="text" name="desc" maxlength="600" placeholder="چه چیزی تحویل می‌شود؟"></label>
-		<p class="sap-muted sap-small">قالب فایل همان قالب چک‌لیست طراحی سایت است: ستون‌های «عنوان تسک ها، مسئول، ددلاین، توضیحات، منابع، وضعیت» و یک ردیف «فاز N — …» در شروع هر فاز.</p>
-		<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">افزودن خدمت</button></div>
-	</form>
-</section>
-
-<?php if ( ! $services ) : ?>
-	<div class="sap-empty"><p>هنوز خدمتی تعریف نشده. اولین چک‌لیست را از بالا بارگذاری کنید.</p></div>
-<?php endif; ?>
-
-<?php foreach ( $services as $sv ) : ?>
-	<?php $items = sap_service_items( $sv ); ?>
-	<details class="sap-panel sap-svc" id="svc-<?php echo esc_attr( $sv['id'] ); ?>" data-sap-svc="<?php echo esc_attr( $sv['id'] ); ?>">
-		<summary>
-			<b><?php echo esc_html( $sv['name'] ); ?></b>
-			<small class="sap-muted"><?php echo esc_html( sprintf( '%s فاز · %s آیتم · %s آیتم شمارشی', sap_num( count( $sv['phases'] ) ), sap_num( count( $items ) ), sap_num( count( array_filter( $items, function ( $i ) { return '' !== $i['unit']; } ) ) ) ) ); ?></small>
-		</summary>
-		<?php if ( '' !== (string) ( $sv['desc'] ?? '' ) ) : ?><p class="sap-muted"><?php echo esc_html( $sv['desc'] ); ?></p><?php endif; ?>
-		<p class="sap-muted sap-small">«واحد» یعنی کار شمارشی است (مثلاً محصول) و تعدادش در شناسنامه هر پروژه پرسیده می‌شود؛ خالی = یک‌بار انجام می‌شود. «دقیقه» زمان یک واحد (یا کل آیتم) است و پایه زمان‌بندی است.</p>
-		<?php foreach ( $sv['phases'] as $ph ) : ?>
-			<h3 class="sap-svc-phase"><?php echo esc_html( $ph['name'] ); ?> <small><?php echo esc_html( sap_num( count( $ph['items'] ) ) ); ?></small></h3>
-			<div class="sap-table-wrap">
-				<table class="sap-table sap-svc-items">
-					<thead><tr><th>آیتم</th><th>نقش</th><th>واحد</th><th>دقیقه</th><th><span class="screen-reader-text">حذف</span></th></tr></thead>
-					<tbody>
-						<?php foreach ( $ph['items'] as $it ) : ?>
-							<tr data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
-								<td><b><?php echo esc_html( $it['t'] ); ?></b><?php if ( '' !== $it['notes'] ) : ?><small class="sap-muted"><?php echo esc_html( $it['notes'] ); ?></small><?php endif; ?></td>
-								<td><select data-f="role" aria-label="نقش"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></td>
-								<td><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" class="is-tiny" placeholder="—" aria-label="واحد"></td>
-								<td><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5" class="is-tiny" aria-label="دقیقه"></td>
-								<td><button type="button" class="sap-icon-btn" data-sap-svc-rm title="حذف آیتم"><?php echo sap_icon( 'trash', 14 ); // phpcs:ignore ?></button></td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-			</div>
+<div class="sap-pb">
+	<nav class="sap-pb-rail" aria-label="خدمات">
+		<?php if ( ! $services ) : ?>
+			<p class="sap-muted sap-small">هنوز خدمتی نیست.</p>
+		<?php endif; ?>
+		<?php foreach ( $services as $sv ) : ?>
+			<?php $st = $sum( $sv ); ?>
+			<a class="sap-pb-svc<?php echo $sv['id'] === $cur_id && ! $adding ? ' is-on' : ''; ?>" href="<?php echo esc_url( sap_url( 'services', array( 's' => $sv['id'] ) ) ); ?>" <?php echo $sv['id'] === $cur_id && ! $adding ? 'aria-current="page"' : ''; ?>>
+				<b><?php echo esc_html( $sv['name'] ); ?></b>
+				<span><?php echo esc_html( sprintf( '%s مرحله، %s آیتم', sap_num( count( $sv['phases'] ) ), sap_num( $st['n'] ) ) ); ?></span>
+				<?php if ( ! empty( $sv['sheet'] ) ) : ?><i class="sap-pb-sheetdot" title="گوگل شیت دارد"></i><?php endif; ?>
+			</a>
 		<?php endforeach; ?>
-		<form class="sap-form sap-svc-replace" data-sap-svc-form>
-			<input type="hidden" name="id" value="<?php echo esc_attr( $sv['id'] ); ?>">
-			<div class="sap-grid-2">
-				<label>نام<input type="text" name="name" value="<?php echo esc_attr( $sv['name'] ); ?>" required></label>
-				<label>جایگزینی چک‌لیست با فایل جدید (اختیاری)<input type="file" name="file" accept=".xlsx,.csv"></label>
-			</div>
-			<input type="hidden" name="desc" value="<?php echo esc_attr( (string) ( $sv['desc'] ?? '' ) ); ?>">
-			<div class="sap-form-foot">
-				<button type="submit" class="sap-btn">ذخیره</button>
-				<button type="button" class="sap-btn is-ghost" data-sap-svc-del>حذف خدمت</button>
-			</div>
-		</form>
-	</details>
-<?php endforeach; ?>
+	</nav>
+
+	<div class="sap-pb-main">
+		<?php if ( $adding ) : ?>
+			<section class="sap-pb-new">
+				<h2>خدمت جدید</h2>
+				<p class="sap-muted">فایل چک‌لیست را با همان قالب چک‌لیست طراحی سایت بدهید: ستون‌های «عنوان تسک ها، مسئول، ددلاین، توضیحات، منابع، وضعیت» و یک ردیف «فاز N — …» در شروع هر مرحله. بعد از ورود، همه‌چیز همین‌جا ویرایش می‌شود و گوگل شیتش خودکار ساخته و به‌روز نگه داشته می‌شود.</p>
+				<form class="sap-form" data-sap-svc-form>
+					<input type="hidden" name="id" value="">
+					<label>نام خدمت<input type="text" name="name" required maxlength="80" placeholder="مثلاً: بهینه‌سازی ترب"></label>
+					<label>شرح کوتاه<input type="text" name="desc" maxlength="600" placeholder="چه چیزی به کارفرما تحویل می‌شود؟"></label>
+					<label class="sap-pb-drop"><input type="file" name="file" accept=".xlsx,.csv" required><span><?php echo sap_icon( 'log', 22 ); // phpcs:ignore ?><b>فایل اکسل یا CSV چک‌لیست</b><small data-sap-file-name>بکشید و رها کنید یا کلیک کنید</small></span></label>
+					<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">ساخت خدمت از فایل</button></div>
+				</form>
+			</section>
+		<?php else : ?>
+			<?php $st = $sum( $cur ); ?>
+			<section class="sap-pb-doc" data-sap-svc="<?php echo esc_attr( $cur['id'] ); ?>">
+				<header class="sap-pb-doc-head">
+					<div class="sap-pb-title">
+						<input type="text" class="sap-pb-name" value="<?php echo esc_attr( $cur['name'] ); ?>" data-sap-svc-name aria-label="نام خدمت" maxlength="80">
+						<input type="text" class="sap-pb-desc" value="<?php echo esc_attr( (string) ( $cur['desc'] ?? '' ) ); ?>" data-sap-svc-desc placeholder="شرح کوتاه خدمت…" aria-label="شرح خدمت" maxlength="600">
+					</div>
+					<dl class="sap-pb-stats">
+						<div><dt>مرحله</dt><dd><?php echo esc_html( sap_num( count( $cur['phases'] ) ) ); ?></dd></div>
+						<div><dt>آیتم</dt><dd><?php echo esc_html( sap_num( $st['n'] ) ); ?></dd></div>
+						<div><dt>شمارشی</dt><dd><?php echo esc_html( sap_num( $st['counted'] ) ); ?></dd></div>
+						<div><dt>ساعت پایه</dt><dd><?php echo esc_html( sap_num( $st['hours'] ) ); ?></dd></div>
+					</dl>
+				</header>
+
+				<div class="sap-pb-sheet">
+					<?php if ( ! empty( $cur['sheet'] ) ) : ?>
+						<span class="sap-pb-sheet-on"><i></i>گوگل شیت همگام است<?php echo ! empty( $cur['sheet_at'] ) ? ' · آخرین نوشتن ' . esc_html( sap_jdate( substr( $cur['sheet_at'], 0, 10 ), 'day' ) . ' ' . sap_fa( substr( $cur['sheet_at'], 11, 5 ) ) ) : ''; ?></span>
+						<a class="sap-btn is-small is-ghost" href="<?php echo esc_url( 'https://docs.google.com/spreadsheets/d/' . $cur['sheet'] . '/edit' ); ?>" target="_blank" rel="noopener">باز کردن شیت</a>
+						<button type="button" class="sap-btn is-small is-soft" data-sap-svc-sheet>به‌روزرسانی الان</button>
+					<?php elseif ( $sheet_ok ) : ?>
+						<span class="sap-muted sap-small">این چک‌لیست هنوز گوگل شیت ندارد.</span>
+						<button type="button" class="sap-btn is-small is-soft" data-sap-svc-sheet>ساخت گوگل شیت</button>
+					<?php else : ?>
+						<span class="sap-muted sap-small">برای گوگل شیت چک‌لیست، حساب گوگل را در تنظیمات وصل کنید.</span>
+					<?php endif; ?>
+					<small class="sap-muted">ویرایش در سکان انجام می‌شود؛ شیت حدود یک دقیقه بعد خودش به‌روز می‌شود.</small>
+				</div>
+
+				<ol class="sap-pb-stages">
+					<?php foreach ( $cur['phases'] as $pi => $ph ) : ?>
+						<?php
+						$pmin = 0;
+						foreach ( $ph['items'] as $it ) {
+							$pmin += (int) $it['min'];
+						}
+						?>
+						<li class="sap-pb-stage<?php echo $pi ? ' is-folded' : ''; ?>" data-pi="<?php echo esc_attr( $pi ); ?>">
+							<div class="sap-pb-stage-head">
+									<button type="button" class="sap-pb-fold" data-sap-stage-fold aria-expanded="<?php echo $pi ? 'false' : 'true'; ?>" aria-label="باز و بسته کردن مرحله">▾</button>
+									<span class="sap-pb-stage-n" aria-hidden="true"><?php echo esc_html( sap_fa( $pi + 1 ) ); ?></span>
+									<input type="text" value="<?php echo esc_attr( $ph['name'] ); ?>" data-sap-phase-name aria-label="نام مرحله">
+									<small><?php echo esc_html( sprintf( '%s آیتم · %s ساعت', sap_num( count( $ph['items'] ) ), sap_num( round( $pmin / 60, 1 ) ) ) ); ?></small>
+									<span class="sap-pb-tools">
+										<button type="button" class="sap-icon-btn" data-sap-phase="phase_move" data-dir="up" title="بالاتر" <?php disabled( 0 === $pi ); ?>>↑</button>
+										<button type="button" class="sap-icon-btn" data-sap-phase="phase_move" data-dir="down" title="پایین‌تر" <?php disabled( count( $cur['phases'] ) - 1 === $pi ); ?>>↓</button>
+										<button type="button" class="sap-icon-btn is-danger" data-sap-phase="phase_delete" title="حذف مرحله"><?php echo sap_icon( 'trash', 14 ); // phpcs:ignore ?></button>
+									</span>
+							</div>
+							<div class="sap-pb-stage-body">
+								<ul class="sap-pb-items">
+									<?php foreach ( $ph['items'] as $it ) : ?>
+										<li class="sap-pb-item<?php echo '' !== $it['unit'] ? ' is-counted' : ''; ?>" data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
+											<div class="sap-pb-item-main">
+												<input type="text" class="sap-pb-item-t" data-f="t" value="<?php echo esc_attr( $it['t'] ); ?>" aria-label="عنوان آیتم">
+												<input type="text" class="sap-pb-item-n" data-f="notes" value="<?php echo esc_attr( $it['notes'] ); ?>" placeholder="توضیح (اختیاری)" aria-label="توضیح آیتم">
+											</div>
+											<div class="sap-pb-item-meta">
+												<label class="sap-pb-role"><span class="screen-reader-text">نقش</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
+												<label class="sap-pb-unit" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی = یک‌بار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—"></label>
+												<label class="sap-pb-min" title="دقیقه برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>
+												<span class="sap-pb-tools">
+													<button type="button" class="sap-icon-btn" data-sap-item-move="up" title="بالاتر">↑</button>
+													<button type="button" class="sap-icon-btn" data-sap-item-move="down" title="پایین‌تر">↓</button>
+													<button type="button" class="sap-icon-btn is-danger" data-sap-svc-rm title="حذف آیتم"><?php echo sap_icon( 'trash', 14 ); // phpcs:ignore ?></button>
+												</span>
+											</div>
+										</li>
+									<?php endforeach; ?>
+								</ul>
+								<form class="sap-pb-add" data-sap-item-add>
+									<input type="text" name="t" placeholder="آیتم تازه در این مرحله، مثلاً «اتصال درگاه پرداخت و تست خرید»" aria-label="آیتم تازه" required>
+									<select name="role" aria-label="نقش"><?php foreach ( $roles as $r ) : ?><option><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select>
+									<button type="submit" class="sap-btn is-small">افزودن</button>
+								</form>
+							</div>
+						</li>
+					<?php endforeach; ?>
+				</ol>
+				<form class="sap-pb-add is-stage" data-sap-phase-add>
+					<input type="text" name="name" placeholder="مرحله تازه، مثلاً «فاز ۱۳ — آموزش پنل به کارفرما»" aria-label="مرحله تازه" required>
+					<button type="submit" class="sap-btn is-small is-soft"><?php echo sap_icon( 'plus', 14 ); // phpcs:ignore ?>افزودن مرحله</button>
+				</form>
+
+				<details class="sap-pb-danger">
+					<summary>جایگزینی با فایل جدید یا حذف خدمت</summary>
+					<form class="sap-form" data-sap-svc-form>
+						<input type="hidden" name="id" value="<?php echo esc_attr( $cur['id'] ); ?>">
+						<input type="hidden" name="name" value="<?php echo esc_attr( $cur['name'] ); ?>">
+						<input type="hidden" name="desc" value="<?php echo esc_attr( (string) ( $cur['desc'] ?? '' ) ); ?>">
+						<label>فایل جدید (همه مرحله‌ها و آیتم‌ها جایگزین می‌شوند)<input type="file" name="file" accept=".xlsx,.csv" required></label>
+						<div class="sap-form-foot">
+							<button type="submit" class="sap-btn">جایگزینی چک‌لیست</button>
+							<button type="button" class="sap-btn is-ghost is-danger" data-sap-svc-del>حذف این خدمت</button>
+						</div>
+					</form>
+				</details>
+			</section>
+		<?php endif; ?>
+	</div>
+</div>

@@ -354,9 +354,45 @@ $drop_day = function ( $w ) {
 	return $to;
 };
 ?>
+<?php if ( ! $all_p && $wcols ) : ?>
+	<?php
+	// The month as one line: each week a leg (width = its days), filled by what is
+	// done, and a needle at today.
+	$m_done = 0;
+	$m_all  = 0;
+	foreach ( $wcols as $w ) {
+		$ws      = sap_weeks_stats( $w['tasks'] );
+		$m_done += $ws['done'];
+		$m_all  += $ws['n'];
+	}
+	$needle = $today_w >= $ps && $today_w <= $pe ? round( 100 * ( ( strtotime( $today_w ) - strtotime( $ps ) ) / DAY_IN_SECONDS + 0.5 ) / $plen, 2 ) : null;
+	?>
+	<nav class="sap-rail" aria-label="هفته‌های <?php echo esc_attr( sap_period_label( $period ) ); ?>">
+		<div class="sap-rail-head">
+			<b><?php echo esc_html( sap_period_label( $period ) ); ?></b>
+			<span><?php echo esc_html( sprintf( '%s از %s کار انجام شد', sap_num( $m_done ), sap_num( $m_all ) ) ); ?></span>
+			<?php if ( $none ) : ?><a href="#wk-none" class="sap-rail-none"><?php echo esc_html( sprintf( '%s کار بدون ددلاین', sap_num( count( $none ) ) ) ); ?></a><?php endif; ?>
+		</div>
+		<div class="sap-rail-track">
+			<?php foreach ( $wcols as $w ) : ?>
+				<?php
+				$ws  = sap_weeks_stats( $w['tasks'] );
+				$pct = $ws['n'] ? round( 100 * $ws['done'] / $ws['n'] ) : 0;
+				$cls = $today_w >= $w['from'] && $today_w <= $w['to'] ? 'is-now' : ( $w['to'] < $today_w ? 'is-past' : '' );
+				?>
+				<a href="#wk-<?php echo esc_attr( $w['n'] ); ?>" class="sap-rail-seg <?php echo esc_attr( $cls ); ?><?php echo $ws['late'] ? ' has-late' : ''; ?>" style="flex:<?php echo esc_attr( $w['len'] ); ?>;--p:<?php echo esc_attr( $pct ); ?>%" title="<?php echo esc_attr( $w['label'] . ' · ' . $w['days'] ); ?>">
+					<i aria-hidden="true"></i>
+					<span><?php echo esc_html( $w['label'] ); ?></span>
+					<small><?php echo $ws['n'] ? esc_html( sap_num( $ws['done'] ) . '/' . sap_num( $ws['n'] ) ) : '—'; ?><?php echo $ws['late'] ? ' · ' . esc_html( sap_num( $ws['late'] ) ) . ' دیر' : ''; ?></small>
+				</a>
+			<?php endforeach; ?>
+			<?php if ( null !== $needle ) : ?><span class="sap-rail-needle" style="inset-inline-start:<?php echo esc_attr( $needle ); ?>%" title="امروز"><em>امروز</em></span><?php endif; ?>
+		</div>
+	</nav>
+<?php endif; ?>
 <div class="sap-board-wrap"><div class="sap-board is-weeks" data-sap-weeks>
 	<?php if ( $none ) : ?>
-		<section class="sap-col sap-week is-none" data-sap-week="" aria-label="کارهای بدون ددلاین">
+		<section class="sap-col sap-week is-none" id="wk-none" data-sap-week="" aria-label="کارهای بدون ددلاین">
 			<header class="sap-week-head">
 				<h3>زمان‌بندی نشده <em><?php echo esc_html( sap_num( count( $none ) ) ); ?></em></h3>
 				<p class="sap-week-sub">ددلاین ندارند؛ به هفته‌ای بکشید تا زمان بگیرند.</p>
@@ -372,17 +408,23 @@ $drop_day = function ( $w ) {
 		$wcap = ! $all_p && $cap ? round( $cap * $w['len'] / $plen ) : 0;
 		$pct  = $st['n'] ? round( 100 * $st['done'] / $st['n'] ) : 0;
 		?>
-		<section class="sap-col sap-week<?php echo $now ? ' is-now' : ''; ?><?php echo $past ? ' is-past' : ''; ?>" <?php echo $all_p ? '' : 'data-sap-week="' . esc_attr( $drop_day( $w ) ) . '"'; ?> aria-label="<?php echo esc_attr( $w['label'] ); ?>">
+		<section class="sap-col sap-week<?php echo $now ? ' is-now' : ''; ?><?php echo $past ? ' is-past' : ''; ?>" <?php echo ! empty( $w['n'] ) ? 'id="wk-' . esc_attr( $w['n'] ) . '"' : ''; ?> <?php echo $all_p ? '' : 'data-sap-week="' . esc_attr( $drop_day( $w ) ) . '"'; ?> aria-label="<?php echo esc_attr( $w['label'] ); ?>">
 			<header class="sap-week-head">
-				<h3><?php echo esc_html( $w['label'] ); ?><?php if ( $now ) : ?> <b class="sap-week-now">این هفته</b><?php endif; ?></h3>
-				<?php if ( '' !== $w['days'] ) : ?><p class="sap-week-sub"><?php echo esc_html( $w['days'] ); ?></p><?php endif; ?>
+				<div class="sap-week-title">
+					<?php if ( ! empty( $w['n'] ) ) : ?><span class="sap-week-n" aria-hidden="true"><?php echo esc_html( sap_fa( $w['n'] ) ); ?></span><?php endif; ?>
+					<div>
+						<h3><?php echo esc_html( $w['label'] ); ?><?php if ( $now ) : ?> <b class="sap-week-now">این هفته</b><?php endif; ?></h3>
+						<?php if ( '' !== $w['days'] ) : ?><p class="sap-week-sub"><?php echo esc_html( $w['days'] ); ?></p><?php endif; ?>
+					</div>
+					<?php if ( $st['n'] ) : ?><span class="sap-week-ring" style="--p:<?php echo esc_attr( $pct ); ?>%" title="<?php echo esc_attr( sprintf( '%s از %s کار انجام شد', sap_num( $st['done'] ), sap_num( $st['n'] ) ) ); ?>"><b><?php echo esc_html( sap_num( $st['done'] ) ); ?></b><small>/<?php echo esc_html( sap_num( $st['n'] ) ); ?></small></span><?php endif; ?>
+				</div>
 				<?php if ( $st['n'] ) : ?>
 					<div class="sap-week-meta">
-						<span><b><?php echo esc_html( sap_num( $st['done'] ) ); ?></b> از <?php echo esc_html( sap_num( $st['n'] ) ); ?> انجام شد</span>
-						<?php if ( $wcap ) : ?><span class="<?php echo $st['hours'] > $wcap ? 'is-over' : ''; ?>" title="ساعت برآوردی کارهای این هفته در برابر سهم این هفته از ظرفیت ماهانه پروژه"><?php echo esc_html( sap_num( $st['hours'], 1 ) . ' / ' . sap_num( $wcap ) ); ?> ساعت</span><?php endif; ?>
-						<?php if ( $st['late'] ) : ?><span class="is-late"><?php echo esc_html( sap_num( $st['late'] ) ); ?> عقب‌افتاده</span><?php endif; ?>
+						<?php if ( $wcap ) : ?>
+							<span class="sap-week-load<?php echo $st['hours'] > $wcap ? ' is-over' : ''; ?>" title="ساعت برآوردی کارهای این هفته در برابر سهم این هفته از ظرفیت ماهانه پروژه"><i style="--p:<?php echo esc_attr( min( 100, round( 100 * $st['hours'] / max( 1, $wcap ) ) ) ); ?>%"></i><?php echo esc_html( sap_num( $st['hours'], 1 ) . ' از ' . sap_num( $wcap ) ); ?> ساعت</span>
+						<?php endif; ?>
+						<?php if ( $st['late'] ) : ?><span class="sap-week-late"><?php echo esc_html( sap_num( $st['late'] ) ); ?> عقب‌افتاده</span><?php endif; ?>
 					</div>
-					<i class="sap-week-bar" style="--p:<?php echo esc_attr( $pct ); ?>%" aria-hidden="true"></i>
 				<?php endif; ?>
 			</header>
 			<?php $week_card( $w['tasks'] ); ?>

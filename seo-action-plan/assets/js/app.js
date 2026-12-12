@@ -4218,7 +4218,7 @@
 			fd.append('do', 'import');
 			var b = f.querySelector('[type=submit]');
 			busy(b, 'در حال خواندن فایل…');
-			api('services', { method: 'POST', body: fd }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname + '#svc-' + r.id; location.reload(); }, 800); }).catch(function (e) { idle(b); toast(e.message, true); });
+			api('services', { method: 'POST', body: fd }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname + '?s=' + encodeURIComponent(r.id); }, 900); }).catch(function (e) { idle(b); toast(e.message, true); });
 		});
 		document.addEventListener('change', function (ev) {
 			var row = ev.target.closest('[data-sap-svc-item]');
@@ -4236,15 +4236,82 @@
 			var del = ev.target.closest('[data-sap-svc-del]');
 			if (del) {
 				var sv = del.closest('[data-sap-svc]');
-				if (!confirm('خدمت «' + sv.querySelector('summary b').textContent + '» حذف شود؟')) { return; }
-				post('services', { do: 'delete', id: sv.getAttribute('data-sap-svc') }).then(function (r) { toast(r.msg); sv.remove(); }).catch(function (e) { toast(e.message, true); });
+				var nm = sv.querySelector('[data-sap-svc-name]');
+				if (!confirm('خدمت «' + (nm ? nm.value : '') + '» حذف شود؟ پروژه‌هایی که از آن ساخته شده‌اند کارهایشان را نگه می‌دارند.')) { return; }
+				post('services', { do: 'delete', id: sv.getAttribute('data-sap-svc') }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname; }, 600); }).catch(function (e) { toast(e.message, true); });
+				return;
 			}
+			var doc = ev.target.closest('[data-sap-svc]');
+			if (!doc) { return; }
+			var sid = doc.getAttribute('data-sap-svc');
+			var edit = function (op, args, reload) {
+				return post('services', { do: 'edit', id: sid, op: op, args: args }).then(function () { if (reload) { location.reload(); } else { toast('ذخیره شد'); } }).catch(function (e) { toast(e.message, true); });
+			};
+			var fold = ev.target.closest('[data-sap-stage-fold]');
+			if (fold) {
+				var st = fold.closest('.sap-pb-stage');
+				var open = st.classList.toggle('is-folded');
+				fold.setAttribute('aria-expanded', open ? 'false' : 'true');
+				return;
+			}
+			var ph = ev.target.closest('[data-sap-phase]');
+			if (ph) {
+				var op = ph.getAttribute('data-sap-phase');
+				var stage = ph.closest('.sap-pb-stage');
+				if (op === 'phase_delete' && !confirm('مرحله «' + stage.querySelector('[data-sap-phase-name]').value + '» با همه آیتم‌هایش حذف شود؟')) { return; }
+				edit(op, { phase: stage.getAttribute('data-pi'), dir: ph.getAttribute('data-dir') || '' }, true);
+				return;
+			}
+			var mv = ev.target.closest('[data-sap-item-move]');
+			if (mv) {
+				var li = mv.closest('[data-sap-svc-item]');
+				var dir = mv.getAttribute('data-sap-item-move');
+				var to = dir === 'up' ? li.previousElementSibling : li.nextElementSibling;
+				if (!to) { return; }
+				if (dir === 'up') { to.before(li); } else { to.after(li); }
+				mv.focus();
+				edit('item_move', { item: li.getAttribute('data-sap-svc-item'), dir: dir });
+			}
+			var sh = ev.target.closest('[data-sap-svc-sheet]');
+			if (sh) {
+				busy(sh, 'در حال نوشتن در گوگل شیت…');
+				post('services', { do: 'sheet', id: sid }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 700); }).catch(function (e) { idle(sh); toast(e.message, true); });
+			}
+		});
+		document.addEventListener('change', function (ev) {
+			var doc = ev.target.closest('[data-sap-svc]');
+			if (!doc) {
+				var fi = ev.target.closest('.sap-pb-drop input[type=file]');
+				if (fi) { var nm = fi.parentNode.querySelector('[data-sap-file-name]'); if (nm) { nm.textContent = fi.files.length ? fi.files[0].name : ''; } fi.closest('.sap-pb-drop').classList.toggle('is-picked', !!fi.files.length); }
+				return;
+			}
+			var sid = doc.getAttribute('data-sap-svc');
+			if (ev.target.matches('[data-sap-svc-name], [data-sap-svc-desc]')) {
+				post('services', { do: 'save', id: sid, name: doc.querySelector('[data-sap-svc-name]').value, desc: doc.querySelector('[data-sap-svc-desc]').value }).then(function () { toast('ذخیره شد'); }).catch(function (e) { toast(e.message, true); });
+				return;
+			}
+			if (ev.target.matches('[data-sap-phase-name]')) {
+				post('services', { do: 'edit', id: sid, op: 'phase_rename', args: { phase: ev.target.closest('.sap-pb-stage').getAttribute('data-pi'), name: ev.target.value } }).then(function () { toast('ذخیره شد'); }).catch(function (e) { toast(e.message, true); });
+			}
+			var row = ev.target.closest('[data-sap-svc-item]');
+			if (row && ev.target.matches('[data-f="unit"]')) { row.classList.toggle('is-counted', !!ev.target.value.trim()); }
+		});
+		document.addEventListener('submit', function (ev) {
+			var add = ev.target.closest('[data-sap-item-add], [data-sap-phase-add]');
+			if (!add) { return; }
+			ev.preventDefault();
+			var doc = add.closest('[data-sap-svc]');
+			var stage = add.closest('.sap-pb-stage');
+			var b = add.querySelector('[type=submit]');
+			busy(b, '…');
+			var args = add.hasAttribute('data-sap-phase-add') ? { name: add.name.value } : { phase: stage.getAttribute('data-pi'), t: add.t.value, role: add.role.value };
+			post('services', { do: 'edit', id: doc.getAttribute('data-sap-svc'), op: add.hasAttribute('data-sap-phase-add') ? 'phase_add' : 'item_add', args: args }).then(function () { location.reload(); }).catch(function (e) { idle(b); toast(e.message, true); });
 		});
 	})();
 
 	/* ---- Project charter and the planner ---- */
 	(function () {
-		var form = document.querySelector('[data-sap-charter]');
+		var form = document.querySelector('form[data-sap-charter]');
 		var pl = document.querySelector('[data-sap-planner]');
 		if (!form && !pl) { return; }
 		var pid = (form || pl).getAttribute(form ? 'data-sap-charter' : 'data-sap-planner');
@@ -4262,13 +4329,36 @@
 			return d;
 		};
 		if (form) {
+			var phaseState = function (fs) {
+				var all = fs.querySelector('[data-sap-cphase-all]');
+				var items = fs.querySelectorAll('[data-sap-citem]');
+				var n = Array.prototype.filter.call(items, function (c) { return c.checked; }).length;
+				all.checked = n === items.length;
+				all.indeterminate = n > 0 && n < items.length;
+			};
+			form.querySelectorAll('.sap-svc-phase').forEach(phaseState);
+			var showBody = function (box, open) {
+				var body = box.querySelector('.sap-svc-pick-body');
+				var b = box.querySelector('[data-sap-csvc-open]');
+				body.hidden = !open;
+				b.setAttribute('aria-expanded', open ? 'true' : 'false');
+				b.textContent = open ? 'بستن جزئیات' : 'جزئیات';
+			};
+			form.addEventListener('click', function (ev) {
+				var ob = ev.target.closest('[data-sap-csvc-open]');
+				if (ob) { var box = ob.closest('[data-sap-csvc]'); showBody(box, box.querySelector('.sap-svc-pick-body').hidden); }
+			});
 			form.addEventListener('change', function (ev) {
 				var on = ev.target.closest('[data-sap-csvc-on]');
-				if (on) { var box = on.closest('[data-sap-csvc]'); box.classList.toggle('is-on', on.checked); box.open = on.checked; }
+				if (on) { var box = on.closest('[data-sap-csvc]'); box.classList.toggle('is-on', on.checked); showBody(box, on.checked); return; }
+				var pa = ev.target.closest('[data-sap-cphase-all]');
+				if (pa) { pa.closest('.sap-svc-phase').querySelectorAll('[data-sap-citem]').forEach(function (c) { c.checked = pa.checked; }); return; }
+				var it = ev.target.closest('[data-sap-citem]');
+				if (it) { phaseState(it.closest('.sap-svc-phase')); }
 			});
 			form.addEventListener('submit', function (ev) {
 				ev.preventDefault();
-				var b = form.querySelector('[type=submit]');
+				var b = form.querySelector('.sap-dossier-save');
 				busy(b, 'در حال ذخیره…');
 				post('charter/' + pid, { do: 'save', charter: collect() }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 700); }).catch(function (e) { idle(b); toast(e.message, true); });
 			});
@@ -4324,5 +4414,14 @@
 			li.classList.toggle('is-off', !on);
 			post('charter/' + pid, { do: 'toggle', id: li.getAttribute('data-sap-ptask'), on: on ? 1 : 0, week: wk ? wk.value : null }).catch(function (e) { toast(e.message, true); });
 		});
+	})();
+
+	// Week board: open on this week (scroll the board only, never the page).
+	(function () {
+		var now = document.querySelector('[data-sap-weeks] .sap-week.is-now');
+		var wrap = now && now.closest('.sap-board-wrap');
+		if (!wrap || location.hash) { return; }
+		var w = wrap.getBoundingClientRect(), r = now.getBoundingClientRect();
+		wrap.scrollLeft += (r.left + r.width / 2) - (w.left + w.width / 2);
 	})();
 })();

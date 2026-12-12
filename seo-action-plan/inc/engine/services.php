@@ -268,6 +268,9 @@ function sap_service_item_set( $sid, $iid, $fields ) {
 			if ( isset( $fields['min'] ) ) {
 				$it['min'] = max( 5, min( 6000, (int) $fields['min'] ) );
 			}
+			if ( isset( $fields['notes'] ) ) {
+				$it['notes'] = mb_substr( trim( sanitize_textarea_field( (string) $fields['notes'] ) ), 0, 1000 );
+			}
 			if ( isset( $fields['t'] ) && '' !== trim( (string) $fields['t'] ) ) {
 				$it['t'] = mb_substr( sanitize_text_field( (string) $fields['t'] ), 0, 250 );
 			}
@@ -278,6 +281,176 @@ function sap_service_item_set( $sid, $iid, $fields ) {
 	unset( $ph );
 	sap_services_put( $all );
 	return true;
+}
+
+/**
+ * Edit the structure of a service in Sokan: phases (add, rename, delete, move)
+ * and items (add, edit, delete, move). The Google Sheet follows.
+ *
+ * @return array|WP_Error The service.
+ */
+function sap_service_edit( $sid, $op, $a ) {
+	$all = sap_services();
+	if ( ! isset( $all[ $sid ] ) ) {
+		return new WP_Error( 'sap_service', 'خدمت پیدا نشد.', array( 'status' => 404 ) );
+	}
+	$ph  = &$all[ $sid ]['phases'];
+	$pi  = (int) ( $a['phase'] ?? -1 );
+	$txt = function ( $k, $max = 250 ) use ( $a ) {
+		return mb_substr( trim( sanitize_text_field( (string) ( $a[ $k ] ?? '' ) ) ), 0, $max );
+	};
+	switch ( $op ) {
+		case 'phase_add':
+			$name = $txt( 'name', 120 ) ?: 'فاز ' . sap_fa( count( $ph ) + 1 );
+			$ph[] = array( 'name' => $name, 'items' => array() );
+			break;
+		case 'phase_rename':
+			if ( isset( $ph[ $pi ] ) && '' !== $txt( 'name' ) ) {
+				$ph[ $pi ]['name'] = $txt( 'name', 120 );
+			}
+			break;
+		case 'phase_delete':
+			if ( isset( $ph[ $pi ] ) ) {
+				array_splice( $ph, $pi, 1 );
+			}
+			break;
+		case 'phase_move':
+			$to = $pi + ( 'up' === ( $a['dir'] ?? '' ) ? -1 : 1 );
+			if ( isset( $ph[ $pi ], $ph[ $to ] ) ) {
+				$tmp        = $ph[ $to ];
+				$ph[ $to ]  = $ph[ $pi ];
+				$ph[ $pi ]  = $tmp;
+			}
+			break;
+		case 'item_add':
+			$t = $txt( 't' );
+			if ( ! isset( $ph[ $pi ] ) || '' === $t ) {
+				return new WP_Error( 'sap_service', 'عنوان آیتم را بنویسید.' );
+			}
+			$unit = sap_service_guess_unit( $t );
+			$ph[ $pi ]['items'][] = array( 'id' => 'i' . substr( md5( $t . microtime() ), 0, 8 ), 't' => $t, 'role' => $txt( 'role', 30 ) ?: 'مدیر پروژه', 'notes' => '', 'src' => '', 'unit' => $unit, 'min' => $unit ? sap_service_unit_minutes( $unit ) : 60 );
+			break;
+		case 'item_move':
+			foreach ( $ph as $k => &$p ) {
+				foreach ( $p['items'] as $j => $it ) {
+					if ( $it['id'] !== ( $a['item'] ?? '' ) ) {
+						continue;
+					}
+					$to = $j + ( 'up' === ( $a['dir'] ?? '' ) ? -1 : 1 );
+					if ( isset( $p['items'][ $to ] ) ) {
+						$p['items'][ $j ]  = $p['items'][ $to ];
+						$p['items'][ $to ] = $it;
+					}
+					break 2;
+				}
+			}
+			unset( $p );
+			break;
+		default:
+			return new WP_Error( 'sap_service', 'درخواست نامعتبر.', array( 'status' => 400 ) );
+	}
+	unset( $ph );
+	$all[ $sid ]['at'] = sap_now();
+	sap_services_put( $all );
+	sap_service_sheet_dirty( $sid );
+	return $all[ $sid ];
+}
+
+/* ---------------------------------------------------------------------------
+ * Google Sheet of a service: made from the checklist once, then kept in step
+ * with every change made in Sokan (Sokan is where the checklist is edited).
+ * ------------------------------------------------------------------------- */
+
+const SAP_SVC_TAB = 'Action Plan';
+
+/**
+ * A change to write to the service's sheet within a minute (one write per burst).
+ */
+function sap_service_sheet_dirty( $sid ) {
+	$svc = sap_service( $sid );
+	if ( ! $svc || empty( $svc['sheet'] ) ) {
+		return;
+	}
+	set_transient( 'sap_svc_dirty_' . $sid, time(), DAY_IN_SECONDS );
+	if ( ! wp_next_scheduled( 'sap_service_sheet_push', array( $sid ) ) ) {
+		wp_schedule_single_event( time() + 45, 'sap_service_sheet_push', array( $sid ) );
+	}
+}
+
+add_action( 'sap_service_sheet_push', function ( $sid ) {
+	if ( get_transient( 'sap_svc_dirty_' . $sid ) ) {
+		delete_transient( 'sap_svc_dirty_' . $sid );
+		sap_service_sheet_write( $sid );
+	}
+} );
+
+/**
+ * Make (or fill an existing) Google Sheet with the service's checklist in the
+ * agency layout, and remember it on the service.
+ *
+ * @return array|WP_Error {url, msg}
+ */
+function sap_service_sheet_write( $sid, $existing = '' ) {
+	$svc = sap_service( $sid );
+	if ( ! $svc ) {
+		return new WP_Error( 'sap_service', 'خدمت پیدا نشد.' );
+	}
+	if ( ! sap_google_connected() || ! sap_google_has_sheets() ) {
+		return new WP_Error( 'sap_sheet', 'حساب گوگل با دسترسی Google Sheets متصل نیست (تنظیمات › اتصال حساب گوگل).' );
+	}
+	$sheet = sap_sheet_id_from_url( $existing ) ?: (string) ( $svc['sheet'] ?? '' );
+	if ( '' === $sheet ) {
+		if ( 'service' === sap_setting( 'google_auth_mode' ) ) {
+			return new WP_Error( 'sap_sheet_sa', sprintf( 'با سرویس اکانت، یک گوگل شیت خالی بسازید، با %s (Editor) به‌اشتراک بگذارید و لینکش را وارد کنید.', sap_google_service_email() ) );
+		}
+		$res = sap_google_request( 'POST', 'https://sheets.googleapis.com/v4/spreadsheets', array(
+			'properties' => array( 'title' => 'سکان · چک‌لیست ' . $svc['name'], 'locale' => 'fa_IR', 'timeZone' => 'Asia/Tehran' ),
+			'sheets'     => array( array( 'properties' => array( 'title' => SAP_SVC_TAB, 'rightToLeft' => true ) ) ),
+		), 60 );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$sheet = (string) ( $res['spreadsheetId'] ?? '' );
+		if ( '' === $sheet ) {
+			return new WP_Error( 'sap_sheet', 'گوگل شیت ساخته نشد.' );
+		}
+	}
+	$tabs = null;
+	$tid  = sap_gs_ensure_tab( $sheet, SAP_SVC_TAB, $tabs );
+	if ( is_wp_error( $tid ) ) {
+		return $tid;
+	}
+	$values = array( array( 'عنوان تسک ها', 'مسئول', 'ددلاین', 'توضیحات', 'منابع', 'وضعیت', 'واحد', 'دقیقه برای هر واحد' ) );
+	$fmt    = sap_gs_reset( $tid, array( 0 => 380, 1 => 110, 2 => 90, 3 => 380, 4 => 220, 5 => 70, 6 => 80, 7 => 110 ) );
+	$fmt[]  = sap_gs_fmt( $tid, 0, 1, 0, 8, '#0E2A47', '#FFFFFF', true );
+	$roles  = array();
+	foreach ( $svc['phases'] as $ph ) {
+		$r        = count( $values );
+		$values[] = array( $ph['name'], '', '', sap_num( count( $ph['items'] ) ) . ' تسک', '', '' );
+		$fmt[]    = sap_gs_fmt( $tid, $r, $r + 1, 0, 8, '#E8EEF8', '#0E2A47', true );
+		foreach ( $ph['items'] as $it ) {
+			$values[] = array( $it['t'], $it['role'], '', $it['notes'], $it['src'], false, $it['unit'], (int) $it['min'] );
+			$roles[]  = count( $values ) - 1;
+		}
+	}
+	$res = sap_gs_put_tab( $sheet, SAP_SVC_TAB, $values );
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	$n     = count( $values );
+	$fmt[] = sap_gs_clip( $tid, 1, $n, 0, 8 );
+	foreach ( $roles as $r ) {
+		$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $tid, 'startRowIndex' => $r, 'endRowIndex' => $r + 1, 'startColumnIndex' => 5, 'endColumnIndex' => 6 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
+	}
+	$fmt[] = array( 'updateSheetProperties' => array( 'properties' => array( 'sheetId' => $tid, 'gridProperties' => array( 'frozenRowCount' => 1 ) ), 'fields' => 'gridProperties.frozenRowCount' ) );
+	sap_gs_batch( $sheet, $fmt );
+	$all = sap_services();
+	if ( isset( $all[ $sid ] ) ) {
+		$all[ $sid ]['sheet']    = $sheet;
+		$all[ $sid ]['sheet_at'] = sap_now();
+		sap_services_put( $all );
+	}
+	return array( 'url' => 'https://docs.google.com/spreadsheets/d/' . $sheet . '/edit', 'msg' => 'گوگل شیت چک‌لیست به‌روز شد.' );
 }
 
 add_action( 'rest_api_init', function () {
@@ -305,12 +478,29 @@ add_action( 'rest_api_init', function () {
 				if ( is_wp_error( $s ) ) {
 					return $s;
 				}
+				// The Google Sheet of the checklist: made once, then kept in step.
+				$sheet_msg = '';
+				if ( null === $phases ) {
+					sap_service_sheet_dirty( $s['id'] ); // Renamed: the sheet follows.
+				} elseif ( sap_google_connected() && sap_google_has_sheets() ) {
+					$w         = sap_service_sheet_write( $s['id'] );
+					$sheet_msg = is_wp_error( $w ) ? ' (گوگل شیت ساخته نشد: ' . $w->get_error_message() . ')' : ' گوگل شیت چک‌لیست هم ساخته شد.';
+				}
 				$n = count( sap_service_items( $s ) );
-				return array( 'ok' => true, 'id' => $s['id'], 'msg' => null !== $phases ? sprintf( 'خدمت «%s» با %s فاز و %s آیتم ذخیره شد.', $s['name'], sap_num( count( $s['phases'] ) ), sap_num( $n ) ) : 'ذخیره شد.' );
+				return array( 'ok' => true, 'id' => $s['id'], 'msg' => ( null !== $phases ? sprintf( 'خدمت «%s» با %s فاز و %s آیتم ذخیره شد.', $s['name'], sap_num( count( $s['phases'] ) ), sap_num( $n ) ) : 'ذخیره شد.' ) . $sheet_msg );
 			}
 			if ( 'item' === $do ) {
 				$r = sap_service_item_set( $sid, sanitize_key( (string) $req->get_param( 'item' ) ), (array) $req->get_param( 'fields' ) );
+				sap_service_sheet_dirty( $sid );
 				return is_wp_error( $r ) ? $r : array( 'ok' => true, 'msg' => 'ذخیره شد.' );
+			}
+			if ( 'edit' === $do ) {
+				$r = sap_service_edit( $sid, sanitize_key( (string) $req->get_param( 'op' ) ), (array) $req->get_param( 'args' ) );
+				return is_wp_error( $r ) ? $r : array( 'ok' => true, 'msg' => 'ذخیره شد.' );
+			}
+			if ( 'sheet' === $do ) {
+				$r = sap_service_sheet_write( $sid, (string) $req->get_param( 'existing' ) );
+				return is_wp_error( $r ) ? $r : array( 'ok' => true ) + $r;
 			}
 			if ( 'delete' === $do ) {
 				$all = sap_services();

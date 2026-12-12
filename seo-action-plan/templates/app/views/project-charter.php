@@ -28,91 +28,129 @@ $hours = array_sum( array_column( $scope, 'hours' ) );
 ?>
 <?php sap_view( 'charter-progress', array( 'project' => $project ) ); ?>
 
-<form class="sap-panel sap-charter" data-sap-charter="<?php echo esc_attr( $pid ); ?>">
-	<header class="sap-charter-head">
-		<div>
-			<h2>شناسنامه پروژه</h2>
-			<p class="sap-muted sap-small">همه‌چیز عددی: چه خدماتی، چه تعداد، تا کی، چه کسی؛ و آنچه کارفرما باید بدهد و آنچه جزو قرارداد نیست.</p>
-		</div>
-		<?php if ( $scope ) : ?><div class="sap-charter-sum"><b><?php echo esc_html( sap_num( count( $scope ) ) ); ?></b> آیتم · <b><?php echo esc_html( sap_num( round( $hours ) ) ); ?></b> ساعت کار برآوردی · <b><?php echo esc_html( sap_num( $weeks ) ); ?></b> هفته</div><?php endif; ?>
-	</header>
+<?php
+$people   = count( array_unique( array_filter( (array) $c['team'] ) ) );
+$capacity = $people * (int) $c['hours'] * $weeks;
+$fit      = $hours && $capacity ? min( 160, round( 100 * $hours / $capacity ) ) : 0;
+$missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
+?>
+<form class="sap-dossier" data-sap-charter="<?php echo esc_attr( $pid ); ?>">
+	<div class="sap-dossier-main">
+		<section class="sap-dossier-sec">
+			<header><span class="sap-dossier-n">۱</span><div><h2>قرارداد</h2><p>مدت، شروع و نتیجه‌ای که قول داده شده؛ همه با عدد.</p></div></header>
+			<div class="sap-grid-3">
+				<label>تاریخ شروع<input type="date" name="start" value="<?php echo esc_attr( $c['start'] ); ?>" required></label>
+				<label>مدت قرارداد<span class="sap-input-unit"><input type="number" name="months" min="1" max="36" value="<?php echo esc_attr( (int) $c['months'] ); ?>" required><em>ماه</em></span></label>
+				<label>کار هر نفر در هفته<span class="sap-input-unit"><input type="number" name="hours" min="5" max="60" value="<?php echo esc_attr( (int) $c['hours'] ); ?>"><em>ساعت</em></span></label>
+			</div>
+			<label>هدف و نتیجه مورد انتظار<textarea name="goal" rows="2" placeholder="مثلاً: راه‌اندازی فروشگاه با ۲۰۰۰ محصول تا پایان ماه سوم؛ اتصال کامل به ترب و باسلام."><?php echo esc_textarea( $c['goal'] ); ?></textarea></label>
+		</section>
 
-	<fieldset class="sap-charter-sec">
-		<legend>قرارداد</legend>
-		<div class="sap-grid-3">
-			<label>تاریخ شروع<input type="date" name="start" value="<?php echo esc_attr( $c['start'] ); ?>" required></label>
-			<label>مدت (ماه)<input type="number" name="months" min="1" max="36" value="<?php echo esc_attr( (int) $c['months'] ); ?>" required></label>
-			<label>ساعت کار هر نفر در هفته<input type="number" name="hours" min="5" max="60" value="<?php echo esc_attr( (int) $c['hours'] ); ?>"></label>
-		</div>
-		<label>هدف و نتیجه مورد انتظار (عددی)<textarea name="goal" rows="2" placeholder="مثلاً: راه‌اندازی فروشگاه با ۲۰۰۰ محصول تا پایان ماه سوم؛ اتصال کامل به ترب و باسلام."><?php echo esc_textarea( $c['goal'] ); ?></textarea></label>
-	</fieldset>
-
-	<fieldset class="sap-charter-sec">
-		<legend>تیم پروژه</legend>
-		<div class="sap-grid-3">
-			<?php foreach ( $roles as $r ) : ?>
-				<?php if ( 'کارفرما' === $r ) { continue; } ?>
-				<label><?php echo esc_html( $r ); ?><select name="team[<?php echo esc_attr( $r ); ?>]"><option value="0">—</option><?php foreach ( $users as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( (int) ( $c['team'][ $r ] ?? 0 ), (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
-			<?php endforeach; ?>
-		</div>
-	</fieldset>
-
-	<fieldset class="sap-charter-sec">
-		<legend>خدمات قرارداد</legend>
-		<?php if ( ! $services ) : ?>
-			<p class="sap-muted">هنوز خدمتی تعریف نشده؛ از <a href="<?php echo esc_url( sap_url( 'services' ) ); ?>">خدمات و چک‌لیست‌ها</a> چک‌لیست را بارگذاری کنید.</p>
-		<?php endif; ?>
-		<?php foreach ( $services as $sv ) : ?>
-			<?php $on = isset( $picked[ $sv['id'] ] ); $ps = $picked[ $sv['id'] ] ?? array( 'off' => array(), 'qty' => array() ); ?>
-			<details class="sap-charter-svc-pick<?php echo $on ? ' is-on' : ''; ?>" data-sap-csvc="<?php echo esc_attr( $sv['id'] ); ?>" <?php echo $on ? 'open' : ''; ?>>
-				<summary><label class="sap-check" onclick="event.stopPropagation()"><input type="checkbox" data-sap-csvc-on <?php checked( $on ); ?>> <b><?php echo esc_html( $sv['name'] ); ?></b></label><small class="sap-muted">تیک آیتم‌هایی را که این پروژه لازم ندارد بردارید؛ تعداد کارهای شمارشی را بنویسید.</small></summary>
-				<?php foreach ( $sv['phases'] as $ph ) : ?>
-					<div class="sap-charter-phase">
-						<p class="sap-label"><?php echo esc_html( $ph['name'] ); ?></p>
-						<ul>
-							<?php foreach ( $ph['items'] as $it ) : ?>
-								<li>
-									<label class="sap-check"><input type="checkbox" data-sap-citem="<?php echo esc_attr( $it['id'] ); ?>" <?php checked( ! in_array( $it['id'], (array) $ps['off'], true ) ); ?>> <?php echo esc_html( $it['t'] ); ?> <small class="sap-muted"><?php echo esc_html( $it['role'] ); ?></small></label>
-									<?php if ( '' !== $it['unit'] ) : ?><label class="sap-charter-qty">تعداد <?php echo esc_html( $it['unit'] ); ?><input type="number" min="0" data-sap-cqty="<?php echo esc_attr( $it['id'] ); ?>" value="<?php echo esc_attr( (int) ( $ps['qty'][ $it['id'] ] ?? 0 ) ?: '' ); ?>" class="is-tiny"></label><?php endif; ?>
-								</li>
-							<?php endforeach; ?>
-						</ul>
-					</div>
+		<section class="sap-dossier-sec">
+			<header><span class="sap-dossier-n">۲</span><div><h2>تیم پروژه</h2><p>کارهای هر نقش به همین نفر واگذار می‌شود.</p></div></header>
+			<div class="sap-team-grid">
+				<?php foreach ( $roles as $r ) : ?>
+					<?php if ( 'کارفرما' === $r ) { continue; } ?>
+					<label class="sap-team-slot<?php echo empty( $c['team'][ $r ] ) ? ' is-empty' : ''; ?>"><span><?php echo esc_html( $r ); ?></span><select name="team[<?php echo esc_attr( $r ); ?>]"><option value="0">انتخاب نفر…</option><?php foreach ( $users as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( (int) ( $c['team'][ $r ] ?? 0 ), (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
 				<?php endforeach; ?>
-			</details>
-		<?php endforeach; ?>
-	</fieldset>
+			</div>
+		</section>
 
-	<fieldset class="sap-charter-sec">
-		<legend>تعهدات خارج از چک‌لیست</legend>
-		<label>هر خط یک مورد: «عنوان | تعداد | واحد | نقش»<textarea name="extras" rows="3" placeholder="تولید محتوای صفحات دسته | 15 | صفحه | محتوا"><?php echo esc_textarea( implode( "\n", array_map( function ( $x ) { return $x['t'] . ( $x['qty'] ? ' | ' . $x['qty'] . ' | ' . $x['unit'] : '' ) . ' | ' . $x['role']; }, $c['extras'] ) ) ); ?></textarea></label>
-	</fieldset>
+		<section class="sap-dossier-sec">
+			<header><span class="sap-dossier-n">۳</span><div><h2>خدمات قرارداد</h2><p>خدمت را روشن کنید، آیتم‌هایی که این پروژه لازم ندارد را بردارید و تعداد کارهای شمارشی را بنویسید.</p></div></header>
+			<?php if ( ! $services ) : ?>
+				<p class="sap-dossier-empty">هنوز خدمتی تعریف نشده. <a href="<?php echo esc_url( sap_url( 'services', array( 'new' => 1 ) ) ); ?>">اولین چک‌لیست را بارگذاری کنید</a>.</p>
+			<?php endif; ?>
+			<?php foreach ( $services as $sv ) : ?>
+				<?php
+				$on   = isset( $picked[ $sv['id'] ] );
+				$ps   = $picked[ $sv['id'] ] ?? array( 'off' => array(), 'qty' => array() );
+				$all  = sap_service_items( $sv );
+				$kept = count( $all ) - count( array_intersect( (array) $ps['off'], array_keys( $all ) ) );
+				?>
+				<div class="sap-svc-pick<?php echo $on ? ' is-on' : ''; ?>" data-sap-csvc="<?php echo esc_attr( $sv['id'] ); ?>">
+					<div class="sap-svc-pick-head">
+						<label class="sap-switch"><input type="checkbox" data-sap-csvc-on <?php checked( $on ); ?>><span class="sap-switch-track" aria-hidden="true"></span><span class="sap-switch-text"><b><?php echo esc_html( $sv['name'] ); ?></b><small class="sap-muted"><?php echo esc_html( $on ? sprintf( '%s از %s آیتم در این پروژه', sap_num( $kept ), sap_num( count( $all ) ) ) : sprintf( '%s مرحله، %s آیتم', sap_num( count( $sv['phases'] ) ), sap_num( count( $all ) ) ) ); ?></small></span></label>
+						<button type="button" class="sap-linkbtn" data-sap-csvc-open aria-expanded="<?php echo $on ? 'true' : 'false'; ?>"><?php echo $on ? 'بستن جزئیات' : 'جزئیات'; ?></button>
+					</div>
+					<div class="sap-svc-pick-body" <?php echo $on ? '' : 'hidden'; ?>>
+						<?php foreach ( $sv['phases'] as $phi => $ph ) : ?>
+							<fieldset class="sap-svc-phase">
+								<legend><label class="sap-check"><input type="checkbox" data-sap-cphase-all> <?php echo esc_html( $ph['name'] ); ?></label></legend>
+								<ul>
+									<?php foreach ( $ph['items'] as $it ) : ?>
+										<li class="<?php echo '' !== $it['unit'] ? 'is-counted' : ''; ?>">
+											<label class="sap-check"><input type="checkbox" data-sap-citem="<?php echo esc_attr( $it['id'] ); ?>" <?php checked( ! in_array( $it['id'], (array) $ps['off'], true ) ); ?>> <span><?php echo esc_html( $it['t'] ); ?></span></label>
+											<span class="sap-svc-role"><?php echo esc_html( $it['role'] ); ?></span>
+											<?php if ( '' !== $it['unit'] ) : ?><label class="sap-svc-qty"><span class="screen-reader-text">تعداد</span><input type="number" min="0" data-sap-cqty="<?php echo esc_attr( $it['id'] ); ?>" value="<?php echo esc_attr( (int) ( $ps['qty'][ $it['id'] ] ?? 0 ) ?: '' ); ?>" placeholder="تعداد"><em><?php echo esc_html( $it['unit'] ); ?></em></label><?php endif; ?>
+										</li>
+									<?php endforeach; ?>
+								</ul>
+							</fieldset>
+						<?php endforeach; ?>
+					</div>
+				</div>
+			<?php endforeach; ?>
+		</section>
 
-	<fieldset class="sap-charter-sec">
-		<legend>کارفرما و حدود قرارداد</legend>
-		<label>کارفرما چه چیزهایی باید تحویل بدهد؟ هر خط: «مورد | تاریخ»<textarea name="client" rows="3" placeholder="فهرست و قیمت ۲۰۰۰ محصول در اکسل | 1405/10/01"><?php echo esc_textarea( implode( "\n", array_map( function ( $x ) { return $x['t'] . ( $x['due'] ? ' | ' . sap_jdate( $x['due'], 'short' ) : '' ); }, $c['client'] ) ) ); ?></textarea></label>
-		<label>خارج از قرارداد (هر خط یک مورد)<textarea name="out" rows="2" placeholder="عکاسی محصولات، تولید ویدیو، تبلیغات کلیکی"><?php echo esc_textarea( $c['out'] ); ?></textarea></label>
-	</fieldset>
+		<section class="sap-dossier-sec">
+			<header><span class="sap-dossier-n">۴</span><div><h2>تعهدات دیگر، کارفرما و حدود قرارداد</h2><p>هر خط یک مورد. این‌ها برای کارفرما هم در پایلوت نشان داده می‌شوند.</p></div></header>
+			<label>تعهدات خارج از چک‌لیست <small class="sap-muted">«عنوان | تعداد | واحد | نقش»</small><textarea name="extras" rows="3" placeholder="تولید محتوای صفحات دسته | 15 | صفحه | محتوا"><?php echo esc_textarea( implode( "\n", array_map( function ( $x ) { return $x['t'] . ( $x['qty'] ? ' | ' . $x['qty'] . ' | ' . $x['unit'] : '' ) . ' | ' . $x['role']; }, $c['extras'] ) ) ); ?></textarea></label>
+			<div class="sap-grid-2">
+				<label>کارفرما تحویل می‌دهد <small class="sap-muted">«مورد | تاریخ»</small><textarea name="client" rows="3" placeholder="فهرست و قیمت ۲۰۰۰ محصول در اکسل | 1405/10/01"><?php echo esc_textarea( implode( "\n", array_map( function ( $x ) { return $x['t'] . ( $x['due'] ? ' | ' . sap_jdate( $x['due'], 'short' ) : '' ); }, $c['client'] ) ) ); ?></textarea></label>
+				<label>خارج از قرارداد<textarea name="out" rows="3" placeholder="عکاسی محصولات&#10;تولید ویدیو&#10;تبلیغات کلیکی"><?php echo esc_textarea( $c['out'] ); ?></textarea></label>
+			</div>
+		</section>
+	</div>
 
-	<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">ذخیره شناسنامه</button></div>
+	<aside class="sap-dossier-aside" aria-label="خلاصه شناسنامه">
+		<div class="sap-gauge<?php echo $fit > 100 ? ' is-over' : ( $fit > 85 ? ' is-tight' : '' ); ?>" style="--p:<?php echo esc_attr( min( 100, $fit ) ); ?>%">
+			<b><?php echo $capacity ? esc_html( sap_num( $fit ) . '٪' ) : '—'; ?></b>
+			<span><?php echo ! $capacity ? 'برای سنجش ظرفیت، تیم را مشخص کنید' : ( $fit > 100 ? 'بیشتر از ظرفیت تیم' : ( $fit > 85 ? 'نزدیک سقف ظرفیت' : 'در ظرفیت تیم جا می‌شود' ) ); ?></span>
+		</div>
+		<dl class="sap-dossier-facts">
+			<div><dt>مدت</dt><dd><?php echo esc_html( sap_num( $weeks ) ); ?> هفته</dd></div>
+			<div><dt>پایان</dt><dd><?php echo '' !== (string) $c['start'] ? esc_html( sap_jdate( sap_charter_end( $c ), 'short' ) ) : '—'; ?></dd></div>
+			<div><dt>آیتم‌ها</dt><dd><?php echo esc_html( sap_num( count( $scope ) ) ); ?></dd></div>
+			<div><dt>کار برآوردی</dt><dd><?php echo esc_html( sap_num( round( $hours ) ) ); ?> ساعت</dd></div>
+			<div><dt>ظرفیت تیم</dt><dd><?php echo esc_html( sap_num( $capacity ) ); ?> ساعت</dd></div>
+			<div><dt>نفرات</dt><dd><?php echo esc_html( sap_num( $people ) ); ?></dd></div>
+		</dl>
+		<?php if ( $missing ) : ?><p class="sap-dossier-need"><?php echo esc_html( sprintf( 'تعداد %s کار شمارشی هنوز مشخص نیست؛ برنامه‌ریز آن‌ها را می‌پرسد.', sap_num( $missing ) ) ); ?></p><?php endif; ?>
+		<button type="submit" class="sap-btn is-primary sap-dossier-save">ذخیره شناسنامه</button>
+	</aside>
 </form>
 
 <section class="sap-panel sap-planner" data-sap-planner="<?php echo esc_attr( $pid ); ?>">
-	<header class="sap-charter-head">
+	<header class="sap-planner-head">
 		<div>
 			<h2>برنامه‌ریز هوشمند</h2>
-			<p class="sap-muted sap-small">قوی‌ترین مدل هوش مصنوعی شناسنامه را می‌خواند، سؤال‌های همین پروژه را می‌پرسد (تعدادها، منبع اطلاعات، ابهام‌ها) و بعد کارها را فاز به فاز طراحی می‌کند: آیتم‌های مرتبط در یک کار با چک‌لیست، کارهای شمارشی در دسته‌های هفتگی متناسب با ظرفیت تیم، به ترتیب فازها. برنامه را می‌بینید و ویرایش می‌کنید، بعد کارها ساخته می‌شوند.</p>
+			<p class="sap-muted sap-small">قوی‌ترین مدل هوش مصنوعی شناسنامه را می‌خواند، سؤال‌های همین پروژه را می‌پرسد و کارها را مرحله به مرحله طراحی می‌کند: آیتم‌های مرتبط در یک کار با چک‌لیست، کارهای شمارشی در دسته‌های هفتگی به اندازه ظرفیت تیم. برنامه را می‌بینید و ویرایش می‌کنید؛ بعد کارها ساخته می‌شوند.</p>
 		</div>
-		<button type="button" class="sap-btn is-primary" data-sap-plan-ask <?php disabled( ! $scope ); ?>><?php echo sap_icon( 'spark', 16 ); // phpcs:ignore ?>۱. سؤال‌های برنامه‌ریز</button>
 	</header>
+	<?php
+	$step_done = array( (bool) $c['qa'], (bool) $plan, (bool) $made );
+	$steps     = array(
+		array( 'سؤال‌های پروژه', 'تعدادها و ابهام‌ها', '<button type="button" class="sap-btn is-small' . ( $step_done[0] ? '' : ' is-primary' ) . '" data-sap-plan-ask ' . disabled( ! $scope, true, false ) . '>' . ( $step_done[0] ? 'سؤال‌های تازه' : 'پرسیدن سؤال‌ها' ) . '</button>' ),
+		array( 'پیش‌نمایش برنامه', 'هفته به هفته، قابل ویرایش', '<button type="button" class="sap-btn is-small' . ( $step_done[0] && ! $step_done[1] ? ' is-primary' : '' ) . '" data-sap-plan-run ' . disabled( ! $scope, true, false ) . '>' . ( $step_done[1] ? 'ساخت دوباره' : 'ساخت پیش‌نمایش' ) . '</button>' ),
+		array( 'ساخت کارها', 'در اکشن پلن، با مسئول و ددلاین', $plan ? '<button type="button" class="sap-btn is-small' . ( $step_done[1] ? ' is-primary' : '' ) . '" data-sap-plan-create>ساخت کارها</button>' : '' ),
+	);
+	$active = $step_done[2] ? 3 : ( $step_done[1] ? 2 : ( $step_done[0] ? 1 : 0 ) );
+	?>
+	<ol class="sap-steps">
+		<?php foreach ( $steps as $i => $stp ) : ?>
+			<li class="<?php echo $step_done[ $i ] ? 'is-done' : ''; ?><?php echo $i === $active ? ' is-active' : ''; ?>">
+				<span class="sap-steps-n" aria-hidden="true"><?php echo $step_done[ $i ] ? '✓' : esc_html( sap_fa( $i + 1 ) ); ?></span>
+				<div><b><?php echo esc_html( $stp[0] ); ?></b><small><?php echo esc_html( $stp[1] ); ?></small></div>
+				<?php echo $stp[2]; // phpcs:ignore ?>
+			</li>
+		<?php endforeach; ?>
+	</ol>
+	<p class="sap-muted sap-small" data-sap-plan-state aria-live="polite"></p>
 	<div data-sap-plan-qs></div>
 	<?php if ( $c['qa'] ) : ?>
 		<details class="sap-planner-qa"><summary>جواب‌های ثبت‌شده (<?php echo esc_html( sap_num( count( $c['qa'] ) ) ); ?>)</summary><dl><?php foreach ( $c['qa'] as $x ) : ?><dt><?php echo esc_html( $x['q'] ?: $x['id'] ); ?></dt><dd><?php echo esc_html( $x['a'] ); ?></dd><?php endforeach; ?></dl></details>
 	<?php endif; ?>
-	<div class="sap-planner-run">
-		<button type="button" class="sap-btn" data-sap-plan-run <?php disabled( ! $scope ); ?>><?php echo sap_icon( 'spark', 16 ); // phpcs:ignore ?>۲. ساخت پیش‌نمایش برنامه</button>
-		<span class="sap-muted sap-small" data-sap-plan-state></span>
-	</div>
 	<?php if ( $plan ) : ?>
 		<?php foreach ( (array) ( $c['plan']['warnings'] ?? array() ) as $w ) : ?><p class="sap-alert is-warn sap-small"><?php echo esc_html( $w ); ?></p><?php endforeach; ?>
 		<?php
@@ -144,7 +182,7 @@ $hours = array_sum( array_column( $scope, 'hours' ) );
 								<label class="sap-check"><input type="checkbox" data-sap-ptask-on <?php checked( ! empty( $t['on'] ) ); ?> <?php disabled( isset( $made[ $t['id'] ] ) ); ?>></label>
 								<div>
 									<b><?php echo esc_html( 'کارفرما' === $t['role'] ? 'دریافت از کارفرما: ' . $t['title'] : $t['title'] ); ?></b>
-									<small class="sap-muted"><?php echo esc_html( $t['service'] . ' · ' . $t['phase'] . ' · ' . $t['role'] . ( ! empty( $c['team'][ $t['role'] ] ) ? ' (' . sap_user_name( $c['team'][ $t['role'] ] ) . ')' : '' ) . ' · ' . sap_num( $t['hours'], 1 ) . ' ساعت' . ( $t['checklist'] ? ' · چک‌لیست ' . sap_num( count( $t['checklist'] ) ) . ' مورد' : '' ) ); ?></small>
+									<small class="sap-muted"><?php echo esc_html( $t['service'] . ' · ' . $t['phase'] . ' · ' . $t['role'] . ( ( $who = ! empty( $c['team'][ $t['role'] ] ) ? sap_user_name( $c['team'][ $t['role'] ] ) : '' ) ? ' (' . $who . ')' : '' ) . ' · ' . sap_num( $t['hours'], 1 ) . ' ساعت' . ( $t['checklist'] ? ' · چک‌لیست ' . sap_num( count( $t['checklist'] ) ) . ' مورد' : '' ) ); ?></small>
 									<?php if ( $t['checklist'] ) : ?><details><summary>چک‌لیست</summary><ul class="sap-planner-check"><?php foreach ( $t['checklist'] as $ci ) : ?><li><?php echo esc_html( $ci ); ?></li><?php endforeach; ?></ul></details><?php endif; ?>
 								</div>
 								<?php if ( ! isset( $made[ $t['id'] ] ) ) : ?><label class="sap-planner-wk">هفته<input type="number" min="1" max="<?php echo esc_attr( $weeks ); ?>" value="<?php echo esc_attr( (int) $t['week'] ); ?>" data-sap-ptask-week class="is-tiny"></label><?php else : ?><span class="sap-chip is-good">ساخته شد</span><?php endif; ?>
@@ -154,9 +192,6 @@ $hours = array_sum( array_column( $scope, 'hours' ) );
 				</section>
 			<?php endforeach; ?>
 		</div>
-		<div class="sap-form-foot">
-			<button type="button" class="sap-btn is-primary" data-sap-plan-create><?php echo sap_icon( 'check', 16 ); // phpcs:ignore ?>۳. ساخت کارها در اکشن پلن</button>
-			<small class="sap-muted">کارهای تیک‌خورده ساخته می‌شوند، با مسئول نقش خودشان و ددلاین هفته‌شان. کارهای ساخته‌شده دوباره ساخته نمی‌شوند.</small>
-		</div>
+		<p class="sap-muted sap-small sap-planner-foot">کارهای تیک‌خورده با مسئول نقش خودشان و ددلاین هفته‌شان ساخته می‌شوند؛ کار ساخته‌شده دوباره ساخته نمی‌شود.</p>
 	<?php endif; ?>
 </section>
