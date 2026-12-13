@@ -322,6 +322,13 @@ function sap_is_pm( $user_id = 0 ) {
 }
 
 /**
+ * Services library and project charters: managers and project managers.
+ */
+function sap_can_plan() {
+	return sap_can() || sap_is_pm();
+}
+
+/**
  * Coordinator: receives tasks, delegates them to the right person and follows them up.
  */
 function sap_is_coord( $user_id = 0 ) {

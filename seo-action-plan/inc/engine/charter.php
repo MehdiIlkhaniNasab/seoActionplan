@@ -28,6 +28,7 @@ function sap_charter( $project ) {
 		'goal'     => '',
 		'out'      => '',
 		'hours'    => 30,
+		'uh'       => array(),
 		'team'     => array(),
 		'services' => array(),
 		'extras'   => array(),
@@ -36,6 +37,40 @@ function sap_charter( $project ) {
 		'plan'     => array(),
 		'created'  => array(),
 	), $c );
+}
+
+/**
+ * Weekly hours one person gives this project (their own number, else the default).
+ */
+function sap_charter_person_hours( $c, $uid ) {
+	$uh = (array) ( $c['uh'] ?? array() );
+	return isset( $uh[ $uid ] ) ? (int) $uh[ $uid ] : (int) $c['hours'];
+}
+
+/**
+ * People of the project with their weekly hours: uid => hours.
+ */
+function sap_charter_people( $c ) {
+	$out = array();
+	foreach ( array_unique( array_filter( array_map( 'absint', (array) $c['team'] ) ) ) as $uid ) {
+		$out[ $uid ] = sap_charter_person_hours( $c, $uid );
+	}
+	return $out;
+}
+
+/**
+ * Team hours per week (the default for one person when nobody is set).
+ */
+function sap_charter_capacity( $c ) {
+	return array_sum( sap_charter_people( $c ) ) ?: (int) $c['hours'];
+}
+
+/**
+ * Weekly hours of the person who holds a role (the default when nobody does).
+ */
+function sap_charter_role_hours( $c, $role ) {
+	$uid = absint( $c['team'][ $role ] ?? 0 );
+	return $uid ? sap_charter_person_hours( $c, $uid ) : (int) $c['hours'];
 }
 
 function sap_charter_put( $pid, $c ) {
@@ -80,6 +115,11 @@ function sap_charter_save_form( $project, $f ) {
 		if ( in_array( $role, sap_service_roles(), true ) && absint( $uid ) ) {
 			$c['team'][ $role ] = absint( $uid );
 		}
+	}
+	$c['uh'] = array();
+	foreach ( array_unique( array_values( $c['team'] ) ) as $uid ) {
+		$h               = (int) ( $f['uh'][ $uid ] ?? 0 );
+		$c['uh'][ $uid ] = $h > 0 ? max( 1, min( 60, $h ) ) : (int) $c['hours'];
 	}
 	$svcs = array();
 	foreach ( (array) ( $f['services'] ?? array() ) as $s ) {
@@ -208,7 +248,8 @@ function sap_charter_questions( $project ) {
 		'goal'         => $c['goal'],
 		'out_of_scope' => $c['out'],
 		'client_gives' => $c['client'],
-		'team_hours_per_week_per_person' => (int) $c['hours'],
+		'team_hours_per_week' => sap_charter_capacity( $c ),
+		'hours_per_week_by_role' => sap_charter_roles_hours( $c ),
 		'scope'        => array_slice( $scope, 0, 400 ),
 		'answered'     => $c['qa'],
 	), JSON_UNESCAPED_UNICODE );
@@ -271,8 +312,7 @@ function sap_charter_phases( $c ) {
 		$groups[ $k ]['hours']  += $x['hours'];
 	}
 	$weeks = sap_charter_weeks( $c );
-	$team  = max( 1, count( array_unique( array_filter( (array) $c['team'] ) ) ) );
-	$cap   = $team * (int) $c['hours'];
+	$cap   = max( 1, sap_charter_capacity( $c ) );
 	// Services run side by side; phases of a service one after another.
 	$by_service = array();
 	foreach ( $groups as $g ) {
@@ -323,7 +363,7 @@ function sap_charter_plan_step( $project, $step ) {
 		$c['plan'] = array( 'tasks' => array(), 'warnings' => array(), 'at' => sap_now() );
 		$weeks     = sap_charter_weeks( $c );
 		$hours     = array_sum( array_column( sap_charter_scope( $c ), 'hours' ) );
-		$cap       = max( 1, count( array_unique( array_filter( (array) $c['team'] ) ) ) ) * (int) $c['hours'] * $weeks;
+		$cap       = max( 1, sap_charter_capacity( $c ) ) * $weeks;
 		if ( $hours > $cap ) {
 			$c['plan']['warnings'][] = sprintf( 'کل کار حدود %s ساعت است ولی ظرفیت تیم در %s هفته حدود %s ساعت است؛ یا نفر اضافه شود، یا مدت بیشتر شود، یا بخشی از کار خارج شود.', sap_num( round( $hours ) ), sap_num( $weeks ), sap_num( $cap ) );
 		}
@@ -351,14 +391,14 @@ function sap_charter_plan_step( $project, $step ) {
 		'service'   => $g['service'],
 		'phase'     => $g['phase'],
 		'weeks'     => array( 'from' => $g['from'], 'to' => $g['to'], 'contract_weeks' => sap_charter_weeks( $c ) ),
-		'hours_per_week_per_person' => (int) $c['hours'],
+		'hours_per_week_by_role' => sap_charter_roles_hours( $c ),
 		'items'     => array_map( function ( $x ) {
 			return array( 'id' => $x['key'], 'task' => $x['t'], 'role' => $x['role'], 'notes' => $x['notes'], 'unit' => $x['unit'], 'count' => $x['qty'], 'minutes_each' => $x['min'], 'hours' => $x['hours'] );
 		}, $g['items'] ),
 		'answers'   => $c['qa'],
 		'goal'      => $c['goal'],
 	), JSON_UNESCAPED_UNICODE );
-	$task = "کارهای این فاز را طراحی کن:\n- هر آیتم دقیقاً در یک کار بیاید (id آیتم‌ها در items).\n- آیتم‌های کوچک و هم‌نقشِ مرتبط را در یک کار با checklist جمع کن (هر آیتم یک ردیف چک‌لیست با خروجی مشخص)؛ آیتم بزرگ کار جدا شود.\n- کار شمارشی (count > 0) را به دسته‌های هفتگی بشکن که با ظرفیت یک نفر در هفته جور باشد (hours ≈ count × minutes_each / 60)، هر دسته یک کار با تعداد دقیق در عنوان، مثلاً «آپلود ۱۵۰ محصول دسته کفش (دسته ۲ از ۴)».\n- عنوان: فعل + موضوع مشخص + تعداد یا صفحه؛ هیچ عنوان کلی مثل «بررسی سایت» یا «انجام تغییرات لازم».\n- notes: ۱ تا ۳ جمله: هدف، خروجی و معیار تحویل.\n- role: یکی از نقش‌های آیتم‌ها (کارهای «کارفرما» یعنی چیزی که کارفرما باید تحویل بدهد).\n- week بین weeks.from و weeks.to، به ترتیب منطقی انجام.\n- warnings: اگر این فاز در هفته‌هایش جا نمی‌شود یا وابستگی خطرناکی دارد، یک جمله.";
+	$task = "کارهای این فاز را طراحی کن:\n- هر آیتم دقیقاً در یک کار بیاید (id آیتم‌ها در items).\n- آیتم‌های کوچک و هم‌نقشِ مرتبط را در یک کار با checklist جمع کن (هر آیتم یک ردیف چک‌لیست با خروجی مشخص)؛ آیتم بزرگ کار جدا شود.\n- کار شمارشی (count > 0) را به دسته‌های هفتگی بشکن که با ساعت هفتگی نفرِ همان نقش (hours_per_week_by_role) جور باشد (hours ≈ count × minutes_each / 60)، هر دسته یک کار با تعداد دقیق در عنوان، مثلاً «آپلود ۱۵۰ محصول دسته کفش (دسته ۲ از ۴)».\n- عنوان: فعل + موضوع مشخص + تعداد یا صفحه؛ هیچ عنوان کلی مثل «بررسی سایت» یا «انجام تغییرات لازم».\n- notes: ۱ تا ۳ جمله: هدف، خروجی و معیار تحویل.\n- role: یکی از نقش‌های آیتم‌ها (کارهای «کارفرما» یعنی چیزی که کارفرما باید تحویل بدهد).\n- week بین weeks.from و weeks.to، به ترتیب منطقی انجام.\n- warnings: اگر این فاز در هفته‌هایش جا نمی‌شود یا وابستگی خطرناکی دارد، یک جمله.";
 	$r = sap_ai_request( $system, $task . "\n\n" . $input, $schema, array( 'purpose' => 'plan', 'max_tokens' => 9000, 'effort' => 'medium', 'timeout' => 280 ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
@@ -417,6 +457,19 @@ function sap_charter_plan_step( $project, $step ) {
 function sap_charter_context( $role ) {
 	$map = array( 'فنی' => 'technical', 'سئو' => 'onpage', 'محتوا' => 'content_new', 'طراح' => 'cro', 'ادمین' => 'content_update', 'مدیر پروژه' => 'management', 'کارفرما' => 'management' );
 	return $map[ $role ] ?? 'management';
+}
+
+/**
+ * role => weekly hours of whoever holds it (roles with nobody get the default).
+ */
+function sap_charter_roles_hours( $c ) {
+	$out = array();
+	foreach ( sap_service_roles() as $r ) {
+		if ( 'کارفرما' !== $r ) {
+			$out[ $r ] = sap_charter_role_hours( $c, $r );
+		}
+	}
+	return $out;
 }
 
 /**
@@ -570,7 +623,7 @@ function sap_charter_progress( $project ) {
 add_action( 'rest_api_init', function () {
 	register_rest_route( 'seoactionplan/v1', '/charter/(?P<project>\d+)', array(
 		'methods'             => 'POST',
-		'permission_callback' => 'sap_can',
+		'permission_callback' => 'sap_can_plan',
 		'callback'            => function ( WP_REST_Request $req ) {
 			$p = sap_project( (int) $req['project'] );
 			if ( ! $p ) {

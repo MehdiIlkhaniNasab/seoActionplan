@@ -366,10 +366,13 @@ function sap_ai_task_brief( $f ) {
 	$schema = array(
 		'type'                 => 'object',
 		'additionalProperties' => false,
-		'required'             => array( 'title', 'goal', 'checklist', 'output', 'acceptance', 'report', 'tips', 'split' ),
+		'required'             => array( 'title', 'goal', 'scope', 'inputs', 'checklist', 'output', 'acceptance', 'out', 'report', 'tips', 'split' ),
 		'properties'           => array(
 			'title'      => $str,
 			'goal'       => $str,
+			'scope'      => $str,
+			'inputs'     => array( 'type' => 'array', 'items' => $str ),
+			'out'        => $str,
 			'checklist'  => array( 'type' => 'array', 'items' => $str ),
 			'output'     => $str,
 			'acceptance' => array( 'type' => 'array', 'items' => $str ),
@@ -387,18 +390,44 @@ function sap_ai_task_brief( $f ) {
 		'page'        => (string) ( $f['url'] ?? '' ),
 		'deadline'    => (string) ( $f['due_date'] ?? '' ),
 		'description' => mb_substr( (string) ( $f['notes'] ?? '' ), 0, 4000 ),
-	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "\n\nبنویس:\n- title: عنوان دقیق و اجرایی = فعل + موضوع مشخص + تعداد یا صفحه (اگر عنوان فعلی دقیق است، همان را برگردان). عنوان کلی مثل «بررسی سایت و تغییرات لازم» قبول نیست.\n- goal: هدف در یک جمله.\n- checklist: کل کار به‌صورت آیتم‌های قابل تیک، ۳ تا ۱۵ مورد، هر آیتم یک اقدام مشخص با خروجی روشن، به ترتیب انجام؛ طوری که تیک خوردن همه آیتم‌ها یعنی کار ۱۰۰٪ انجام شده. اگر کار از واحدهای قابل شمارش است (۹ محصول، ۵ مقاله)، برای هر واحد یک آیتم. همه کارهایی که در توضیحات به‌صورت متن آمده باید آیتم شوند.\n- output: خروجی نهایی که تحویل می‌شود.\n- acceptance: ۲ تا ۴ معیار تحویل قابل بررسی (کار کی «انجام‌شده» حساب می‌شود).\n- report: ۲ تا ۵ مورد که عضو باید در گزارش کار بنویسد (قالب پرکردنی).\n- tips: حداکثر ۳ نکته یا اشتباه رایج.\n- split: اگر حجم کار برای یک کار یا ددلاینش زیاد است، پیشنهاد فازبندی در یک جمله (مثلاً «هر هفته ۲۰۰ محصول، ۱۰ کار هفتگی»)؛ وگرنه رشته خالی.";
-	$r = sap_ai_request( $system, $user, $schema, array( 'purpose' => 'assist', 'max_tokens' => 2600 ) );
+	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "\n\nبنویس:\n- title: عنوان دقیق و اجرایی = فعل + موضوع مشخص + تعداد یا صفحه (اگر عنوان فعلی دقیق است، همان را برگردان). عنوان کلی مثل «بررسی سایت و تغییرات لازم» قبول نیست.\n- goal: هدف در یک جمله (چرا این کار انجام می‌شود).\n- scope: شرح کامل کار در ۲ تا ۶ جمله: چه چیزی، کجا (صفحه، بخش یا دسته)، چقدر و با چه شرط‌هایی. همه جزئیات توضیحات فعلی (عددها، لینک‌ها، نام صفحه‌ها و محصولات، کلمه‌ها، محدودیت‌ها و خواسته‌های کارفرما) باید اینجا بماند؛ هیچ اطلاعاتی حذف نشود.\n- inputs: دسترسی‌ها، فایل‌ها و منابعی که قبل از شروع لازم است (۰ تا ۵ مورد؛ فقط چیزهایی که واقعاً لازم است).\n- out: کاری که جزو این کار نیست تا دامنه روشن بماند؛ اگر چیزی نیست رشته خالی.\n- checklist: کل کار به‌صورت آیتم‌های قابل تیک، ۳ تا ۱۵ مورد، هر آیتم یک اقدام مشخص با خروجی روشن، به ترتیب انجام؛ طوری که تیک خوردن همه آیتم‌ها یعنی کار ۱۰۰٪ انجام شده. اگر کار از واحدهای قابل شمارش است (۹ محصول، ۵ مقاله)، برای هر واحد یک آیتم. همه کارهایی که در توضیحات به‌صورت متن آمده باید آیتم شوند.\n- output: خروجی نهایی که تحویل می‌شود.\n- acceptance: ۲ تا ۴ معیار تحویل قابل بررسی (کار کی «انجام‌شده» حساب می‌شود).\n- report: ۲ تا ۵ مورد که عضو باید در گزارش کار بنویسد (قالب پرکردنی).\n- tips: حداکثر ۳ نکته یا اشتباه رایج.\n- split: اگر حجم کار برای یک کار یا ددلاینش زیاد است، پیشنهاد فازبندی در یک جمله (مثلاً «هر هفته ۲۰۰ محصول، ۱۰ کار هفتگی»)؛ وگرنه رشته خالی.";
+	$r = sap_ai_request( $system, $user, $schema, array( 'purpose' => 'assist', 'max_tokens' => 3600 ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	$lines = array( '🎯 هدف: ' . trim( (string) $r['goal'] ), '', '📦 خروجی: ' . trim( (string) $r['output'] ) );
+	$check = array_slice( array_values( array_filter( array_map( function ( $x ) {
+		return trim( sanitize_text_field( (string) $x ) );
+	}, (array) ( $r['checklist'] ?? array() ) ), 'strlen' ) ), 0, 60 );
+	$lines = array( '🎯 هدف: ' . trim( (string) $r['goal'] ) );
+	if ( '' !== trim( (string) ( $r['scope'] ?? '' ) ) ) {
+		$lines[] = '';
+		$lines[] = '📋 شرح کار:';
+		$lines[] = trim( (string) $r['scope'] );
+	}
+	$inputs = array_filter( array_map( 'trim', (array) ( $r['inputs'] ?? array() ) ), 'strlen' );
+	if ( $inputs ) {
+		$lines[] = '';
+		$lines[] = '📎 لازم برای شروع:';
+		foreach ( $inputs as $in ) {
+			$lines[] = '- ' . $in;
+		}
+	}
+	if ( $check ) {
+		$lines[] = '';
+		$lines[] = sprintf( '🧭 مراحل انجام: %s مرحله در چک‌لیست کار؛ به ترتیب تیک بزنید.', sap_num( count( $check ) ) );
+	}
+	$lines[] = '';
+	$lines[] = '📦 خروجی: ' . trim( (string) $r['output'] );
 	if ( ! empty( $r['acceptance'] ) ) {
 		$lines[] = '';
 		$lines[] = '✅ معیار تحویل:';
 		foreach ( (array) $r['acceptance'] as $a ) {
 			$lines[] = '- ' . trim( (string) $a );
 		}
+	}
+	if ( '' !== trim( (string) ( $r['out'] ?? '' ) ) ) {
+		$lines[] = '';
+		$lines[] = '🚫 خارج از این کار: ' . trim( (string) $r['out'] );
 	}
 	if ( ! empty( $r['tips'] ) ) {
 		$lines[] = '';
@@ -412,9 +441,19 @@ function sap_ai_task_brief( $f ) {
 	foreach ( (array) $r['report'] as $rp ) {
 		$lines[] = '- ' . trim( (string) $rp );
 	}
-	$check = array_slice( array_values( array_filter( array_map( function ( $x ) {
-		return trim( sanitize_text_field( (string) $x ) );
-	}, (array) ( $r['checklist'] ?? array() ) ), 'strlen' ) ), 0, 60 );
+	// Links from the original description are facts: never lose one.
+	$text = implode( "\n", $lines ) . "\n" . implode( "\n", $check );
+	preg_match_all( '#https?://[^\s<>"\'،)]+#u', (string) ( $f['notes'] ?? '' ), $m );
+	$lost = array_values( array_filter( array_unique( $m[0] ), function ( $u ) use ( $text ) {
+		return false === strpos( $text, $u );
+	} ) );
+	if ( $lost ) {
+		$lines[] = '';
+		$lines[] = '🔗 لینک‌ها:';
+		foreach ( array_slice( $lost, 0, 30 ) as $u ) {
+			$lines[] = '- ' . $u;
+		}
+	}
 	return array( 'notes' => implode( "\n", $lines ), 'outcome' => trim( (string) $r['output'] ), 'checklist' => $check, 'title' => trim( sanitize_text_field( (string) $r['title'] ) ), 'split' => trim( (string) $r['split'] ) );
 }
 

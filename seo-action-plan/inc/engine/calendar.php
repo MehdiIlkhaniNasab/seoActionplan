@@ -1320,7 +1320,7 @@ function sap_project_sheet_create( $project, $existing = '' ) {
 	$cluster_tab = 'کلاسترینگ';
 	if ( '' === $existing ) {
 		$res = sap_google_request( 'POST', 'https://sheets.googleapis.com/v4/spreadsheets', array(
-			'properties' => array( 'title' => 'سکان · ' . $project['name'], 'locale' => 'fa_IR', 'timeZone' => 'Asia/Tehran' ),
+			'properties' => array( 'title' => 'سکان · ' . $project['name'], 'timeZone' => 'Asia/Tehran' ),
 			'sheets'     => array_map( function ( $t ) {
 				return array( 'properties' => array( 'title' => $t, 'rightToLeft' => true ) );
 			}, array( SAP_TAB_BLOG, SAP_TAB_BKEYWORD, $cluster_tab, SAP_TAB_KEYMAP, SAP_TAB_LOG ) ),

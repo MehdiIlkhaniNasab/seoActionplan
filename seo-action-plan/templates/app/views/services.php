@@ -155,7 +155,7 @@ $sum      = function ( $sv ) {
 				</form>
 
 				<details class="sap-pb-danger">
-					<summary>جایگزینی با فایل جدید یا حذف خدمت</summary>
+					<summary><?php echo sap_can() ? 'جایگزینی با فایل جدید یا حذف خدمت' : 'جایگزینی با فایل جدید'; ?></summary>
 					<form class="sap-form" data-sap-svc-form>
 						<input type="hidden" name="id" value="<?php echo esc_attr( $cur['id'] ); ?>">
 						<input type="hidden" name="name" value="<?php echo esc_attr( $cur['name'] ); ?>">
@@ -163,7 +163,7 @@ $sum      = function ( $sv ) {
 						<label>فایل جدید (همه مرحله‌ها و آیتم‌ها جایگزین می‌شوند)<input type="file" name="file" accept=".xlsx,.csv" required></label>
 						<div class="sap-form-foot">
 							<button type="submit" class="sap-btn">جایگزینی چک‌لیست</button>
-							<button type="button" class="sap-btn is-ghost is-danger" data-sap-svc-del>حذف این خدمت</button>
+							<?php if ( sap_can() ) : ?><button type="button" class="sap-btn is-ghost is-danger" data-sap-svc-del>حذف این خدمت</button><?php endif; ?>
 						</div>
 					</form>
 				</details>

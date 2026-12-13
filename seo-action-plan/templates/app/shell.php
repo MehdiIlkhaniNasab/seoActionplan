@@ -62,6 +62,8 @@ $link     = function ( $key, $url, $icon, $label, $badge = 0 ) use ( $nav ) {
 				if ( ! $manager ) {
 					$link( 'pmp', sap_url( 'pmp' ), 'grid', 'پروژه‌ها' );
 					$link( 'calendar', sap_url( 'calendar' ), 'calendar', 'تقویم کارها' );
+					$link( 'charter', sap_url( 'charter' ), 'log', 'شناسنامه پروژه‌ها' );
+					$link( 'services', sap_url( 'services' ), 'list', 'خدمات و چک‌لیست‌ها' );
 				}
 			}
 			$link( 'my', sap_url( 'my' ), 'check', 'کارهای من', $my_open );

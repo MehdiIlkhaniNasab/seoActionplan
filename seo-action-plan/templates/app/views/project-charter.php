@@ -30,7 +30,7 @@ $hours = array_sum( array_column( $scope, 'hours' ) );
 
 <?php
 $people   = count( array_unique( array_filter( (array) $c['team'] ) ) );
-$capacity = $people * (int) $c['hours'] * $weeks;
+$capacity = sap_charter_capacity( $c ) * $weeks;
 $fit      = $hours && $capacity ? min( 160, round( 100 * $hours / $capacity ) ) : 0;
 $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 ?>
@@ -41,18 +41,27 @@ $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 			<div class="sap-grid-3">
 				<label>تاریخ شروع<input type="date" name="start" value="<?php echo esc_attr( $c['start'] ); ?>" required></label>
 				<label>مدت قرارداد<span class="sap-input-unit"><input type="number" name="months" min="1" max="36" value="<?php echo esc_attr( (int) $c['months'] ); ?>" required><em>ماه</em></span></label>
-				<label>کار هر نفر در هفته<span class="sap-input-unit"><input type="number" name="hours" min="5" max="60" value="<?php echo esc_attr( (int) $c['hours'] ); ?>"><em>ساعت</em></span></label>
+				<label>ساعت پیش‌فرض هر نفر در هفته<span class="sap-input-unit"><input type="number" name="hours" min="5" max="60" value="<?php echo esc_attr( (int) $c['hours'] ); ?>" data-sap-uh-default><em>ساعت</em></span></label>
 			</div>
 			<label>هدف و نتیجه مورد انتظار<textarea name="goal" rows="2" placeholder="مثلاً: راه‌اندازی فروشگاه با ۲۰۰۰ محصول تا پایان ماه سوم؛ اتصال کامل به ترب و باسلام."><?php echo esc_textarea( $c['goal'] ); ?></textarea></label>
 		</section>
 
 		<section class="sap-dossier-sec">
-			<header><span class="sap-dossier-n">۲</span><div><h2>تیم پروژه</h2><p>کارهای هر نقش به همین نفر واگذار می‌شود.</p></div></header>
+			<header><span class="sap-dossier-n">۲</span><div><h2>تیم پروژه</h2><p>کارهای هر نقش به همین نفر واگذار می‌شود و ساعت هفتگی هر نفر در همین پروژه را جدا تعیین کنید.</p></div></header>
 			<div class="sap-team-grid">
 				<?php foreach ( $roles as $r ) : ?>
 					<?php if ( 'کارفرما' === $r ) { continue; } ?>
 					<label class="sap-team-slot<?php echo empty( $c['team'][ $r ] ) ? ' is-empty' : ''; ?>"><span><?php echo esc_html( $r ); ?></span><select name="team[<?php echo esc_attr( $r ); ?>]"><option value="0">انتخاب نفر…</option><?php foreach ( $users as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( (int) ( $c['team'][ $r ] ?? 0 ), (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
 				<?php endforeach; ?>
+			</div>
+			<div class="sap-uh" data-sap-uh>
+				<h3>ساعت هفتگی هر نفر در این پروژه</h3>
+				<p class="sap-uh-empty sap-muted" <?php echo sap_charter_people( $c ) ? 'hidden' : ''; ?>>بعد از انتخاب نفرات، ساعت هر کدام اینجا تعیین می‌شود.</p>
+				<div class="sap-uh-list" data-sap-uh-list>
+					<?php foreach ( sap_charter_people( $c ) as $uid => $uh ) : ?>
+						<label class="sap-uh-row" data-uid="<?php echo esc_attr( $uid ); ?>"><span><?php echo esc_html( sap_user_name( $uid ) ); ?></span><span class="sap-input-unit"><input type="number" name="uh[<?php echo esc_attr( $uid ); ?>]" min="1" max="60" value="<?php echo esc_attr( $uh ); ?>"><em>ساعت</em></span></label>
+					<?php endforeach; ?>
+				</div>
 			</div>
 		</section>
 
@@ -156,10 +165,21 @@ $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 		<?php
 		$load = sap_charter_load( $c );
 		$over = array();
+		// One person can hold several roles: add their roles up before comparing with their hours.
+		$per = array();
 		foreach ( $load as $role => $wk ) {
+			$uid = absint( $c['team'][ $role ] ?? 0 );
+			$key = $uid ? 'u' . $uid : 'r' . $role;
+			$per[ $key ]['name'] = $uid ? sap_user_name( $uid ) : $role;
+			$per[ $key ]['cap']  = sap_charter_role_hours( $c, $role );
 			foreach ( $wk as $n => $h ) {
-				if ( $h > $c['hours'] ) {
-					$over[] = sprintf( '«%s» در هفته %s: %s ساعت (ظرفیت %s)', $role, sap_num( $n ), sap_num( round( $h ) ), sap_num( $c['hours'] ) );
+				$per[ $key ]['wk'][ $n ] = ( $per[ $key ]['wk'][ $n ] ?? 0 ) + $h;
+			}
+		}
+		foreach ( $per as $who ) {
+			foreach ( $who['wk'] as $n => $h ) {
+				if ( $h > $who['cap'] ) {
+					$over[] = sprintf( '«%s» در هفته %s: %s ساعت (ظرفیت %s)', $who['name'], sap_num( $n ), sap_num( round( $h ) ), sap_num( $who['cap'] ) );
 				}
 			}
 		}

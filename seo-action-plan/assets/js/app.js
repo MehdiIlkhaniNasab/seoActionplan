@@ -4316,7 +4316,8 @@
 		if (!form && !pl) { return; }
 		var pid = (form || pl).getAttribute(form ? 'data-sap-charter' : 'data-sap-planner');
 		var collect = function () {
-			var d = { team: {}, services: [] };
+			var d = { team: {}, uh: {}, services: [] };
+			form.querySelectorAll('input[name^="uh["]').forEach(function (h) { d.uh[h.name.slice(3, -1)] = h.value; });
 			['start', 'months', 'hours', 'goal', 'extras', 'client', 'out'].forEach(function (k) { var el = form.elements[k]; d[k] = el ? el.value : ''; });
 			form.querySelectorAll('select[name^="team["]').forEach(function (s) { d.team[s.name.slice(5, -1)] = s.value; });
 			form.querySelectorAll('[data-sap-csvc]').forEach(function (box) {
@@ -4337,6 +4338,23 @@
 				all.indeterminate = n > 0 && n < items.length;
 			};
 			form.querySelectorAll('.sap-svc-phase').forEach(phaseState);
+			// One hours row per chosen person (several roles, one row); typed values are kept.
+			var syncPeople = function () {
+				var list = form.querySelector('[data-sap-uh-list]');
+				if (!list) { return; }
+				var keep = {}, seen = [];
+				list.querySelectorAll('input').forEach(function (h) { keep[h.name.slice(3, -1)] = h.value; });
+				var def = (form.querySelector('[data-sap-uh-default]') || {}).value || 30;
+				var rows = '';
+				form.querySelectorAll('select[name^="team["]').forEach(function (s) {
+					s.closest('.sap-team-slot').classList.toggle('is-empty', s.value === '0');
+					if (s.value === '0' || seen.indexOf(s.value) > -1) { return; }
+					seen.push(s.value);
+					rows += '<label class="sap-uh-row" data-uid="' + esc(s.value) + '"><span>' + esc(s.options[s.selectedIndex].text) + '</span><span class="sap-input-unit"><input type="number" name="uh[' + esc(s.value) + ']" min="1" max="60" value="' + esc(keep[s.value] || def) + '"><em>ساعت</em></span></label>';
+				});
+				list.innerHTML = rows;
+				form.querySelector('.sap-uh-empty').hidden = seen.length > 0;
+			};
 			var showBody = function (box, open) {
 				var body = box.querySelector('.sap-svc-pick-body');
 				var b = box.querySelector('[data-sap-csvc-open]');
@@ -4354,7 +4372,8 @@
 				var pa = ev.target.closest('[data-sap-cphase-all]');
 				if (pa) { pa.closest('.sap-svc-phase').querySelectorAll('[data-sap-citem]').forEach(function (c) { c.checked = pa.checked; }); return; }
 				var it = ev.target.closest('[data-sap-citem]');
-				if (it) { phaseState(it.closest('.sap-svc-phase')); }
+				if (it) { phaseState(it.closest('.sap-svc-phase')); return; }
+				if (ev.target.matches('select[name^="team["]')) { syncPeople(); }
 			});
 			form.addEventListener('submit', function (ev) {
 				ev.preventDefault();

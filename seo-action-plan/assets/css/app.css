@@ -3730,3 +3730,12 @@ form.is-drafting { outline: 2px solid var(--m-acc); outline-offset: 10px; border
 	.sap-app .sap-pb-stage-head input[type=text] { flex-basis: 60%; }
 	.sap-app .sap-pb-add { flex-wrap: wrap; }
 }
+.sap-app .sap-pchart-pick select { width: auto; min-width: 220px; font-weight: 700; }
+.sap-app .sap-uh { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--foam); }
+.sap-app .sap-uh h3 { margin: 0 0 8px; font-size: 13.5px; color: var(--deep); }
+.sap-app .sap-uh-empty { margin: 0; font-size: 12.5px; }
+.sap-app .sap-uh-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.sap-app .sap-uh-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 6px 6px 6px 10px; padding-inline-start: 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+.sap-app .sap-uh-row > span:first-child { font-weight: 800; color: var(--deep); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sap-app .sap-uh-row .sap-input-unit { flex: none; width: 112px; }
+.sap-app .sap-uh-row input[type=number] { min-height: 36px; padding: 4px 10px 4px 48px; text-align: right; font-weight: 800; }

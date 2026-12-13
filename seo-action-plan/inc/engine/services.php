@@ -404,7 +404,7 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 			return new WP_Error( 'sap_sheet_sa', sprintf( 'با سرویس اکانت، یک گوگل شیت خالی بسازید، با %s (Editor) به‌اشتراک بگذارید و لینکش را وارد کنید.', sap_google_service_email() ) );
 		}
 		$res = sap_google_request( 'POST', 'https://sheets.googleapis.com/v4/spreadsheets', array(
-			'properties' => array( 'title' => 'سکان · چک‌لیست ' . $svc['name'], 'locale' => 'fa_IR', 'timeZone' => 'Asia/Tehran' ),
+			'properties' => array( 'title' => 'سکان · چک‌لیست ' . $svc['name'], 'timeZone' => 'Asia/Tehran' ),
 			'sheets'     => array( array( 'properties' => array( 'title' => SAP_SVC_TAB, 'rightToLeft' => true ) ) ),
 		), 60 );
 		if ( is_wp_error( $res ) ) {
@@ -456,7 +456,7 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 add_action( 'rest_api_init', function () {
 	register_rest_route( 'seoactionplan/v1', '/services', array(
 		'methods'             => 'POST',
-		'permission_callback' => 'sap_can',
+		'permission_callback' => 'sap_can_plan',
 		'callback'            => function ( WP_REST_Request $req ) {
 			$do  = sanitize_key( (string) $req->get_param( 'do' ) );
 			$sid = sanitize_key( (string) $req->get_param( 'id' ) );
@@ -501,6 +501,9 @@ add_action( 'rest_api_init', function () {
 			if ( 'sheet' === $do ) {
 				$r = sap_service_sheet_write( $sid, (string) $req->get_param( 'existing' ) );
 				return is_wp_error( $r ) ? $r : array( 'ok' => true ) + $r;
+			}
+			if ( 'delete' === $do && ! sap_can() ) {
+				return new WP_Error( 'sap_service', 'حذف خدمت فقط با مدیر است.', array( 'status' => 403 ) );
 			}
 			if ( 'delete' === $do ) {
 				$all = sap_services();
