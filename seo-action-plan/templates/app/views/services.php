@@ -40,8 +40,7 @@ $sum      = function ( $sv ) {
 	<div>
 		<h1>خدمات و چک‌لیست‌ها</h1>
 		<p class="sap-muted">چک‌لیست صفر تا صد هر خدمت. در شناسنامه پروژه همین‌ها انتخاب می‌شوند و برنامه‌ریز کارها را از رویشان می‌سازد.</p>
-	</div>
-	<a class="sap-btn is-ghost" href="<?php echo esc_url( sap_url( 'standards' ) ); ?>">استانداردهای کار</a>
+	</div>	<a class="sap-btn is-ghost" href="<?php echo esc_url( sap_url( 'standards' ) ); ?>">چک‌لیست‌های کار</a>
 	<a class="sap-btn is-primary" href="<?php echo esc_url( sap_url( 'services', array( 'new' => 1 ) ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?>خدمت جدید</a>
 </header>
 
@@ -131,14 +130,15 @@ $sum      = function ( $sv ) {
 										<li class="sap-pb-item<?php echo '' !== $it['unit'] ? ' is-counted' : ''; ?><?php echo '' !== $it['rep'] ? ' is-monthly' : ''; ?>" data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
 											<div class="sap-pb-item-main">
 												<input type="text" class="sap-pb-item-t" data-f="t" value="<?php echo esc_attr( $it['t'] ); ?>" aria-label="عنوان آیتم">
-												<textarea class="sap-pb-item-n" data-f="notes" rows="1" placeholder="توضیح (اختیاری) — هر خط که با «-» شروع شود، یک ردیف چک‌لیست تسک می‌شود" aria-label="توضیح آیتم"><?php echo esc_textarea( $it['notes'] ); ?></textarea>
+												<textarea class="sap-pb-item-n" data-f="notes" rows="1" placeholder="توضیح (اختیاری)" aria-label="توضیح آیتم"><?php echo esc_textarea( $it['notes'] ); ?></textarea>
 											</div>
 											<div class="sap-pb-item-meta">
-												<label class="sap-pb-role"><span class="screen-reader-text">نقش</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
-												<label class="sap-pb-unit" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی = یک‌بار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—"></label>
-												<label class="sap-pb-rep" title="کار تکرارشونده: هر ماه قرارداد یک بار ساخته می‌شود (کار شمارشی در هفته‌های همان ماه پخش می‌شود)"><span class="screen-reader-text">تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه · اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
-												<label class="sap-pb-std" title="استاندارد کار: چک‌لیست هر واحد این آیتم، روی کارهایی که از شناسنامه ساخته می‌شوند"><span class="screen-reader-text">استاندارد کار</span><select data-f="std"><option value="">— بدون استاندارد —</option><?php foreach ( $stds as $sd ) : ?><option value="<?php echo esc_attr( $sd['id'] ); ?>" <?php selected( $sd['id'], $it['std'] ?? '' ); ?>><?php echo esc_html( $sd['name'] ); ?></option><?php endforeach; ?></select></label>
-												<label class="sap-pb-min" title="دقیقه برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>
+												<label class="sap-pb-chip"><span>مسئول</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
+												<label class="sap-pb-chip<?php echo '' !== $it['unit'] ? ' is-set' : ''; ?>" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی یعنی یک کار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—" size="6"></label>
+												<label class="sap-pb-chip<?php echo '' !== $it['rep'] ? ' is-set' : ''; ?>" title="ماهانه: هر ماه قرارداد یک بار ساخته می‌شود"><span>تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه، اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
+												<?php $std_on = (string) ( sap_standard_by_name( $it['std'] )['id'] ?? '' ); ?>
+												<label class="sap-pb-chip<?php echo '' !== $std_on ? ' is-set' : ''; ?>" title="چک‌لیستی که روی کارهای این آیتم گذاشته می‌شود"><span>چک‌لیست</span><select data-f="std"><option value="">—</option><?php foreach ( $stds as $sd ) : ?><option value="<?php echo esc_attr( $sd['id'] ); ?>" <?php selected( $sd['id'], $std_on ); ?>><?php echo esc_html( $sd['name'] ); ?></option><?php endforeach; ?></select></label>
+												<label class="sap-pb-chip" title="زمان برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>
 												<span class="sap-pb-tools">
 													<button type="button" class="sap-icon-btn" data-sap-item-move="up" title="بالاتر">↑</button>
 													<button type="button" class="sap-icon-btn" data-sap-item-move="down" title="پایین‌تر">↓</button>

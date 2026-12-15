@@ -410,6 +410,9 @@ function sap_install() {
 	if ( ! wp_next_scheduled( 'sap_hourly' ) ) {
 		wp_schedule_event( time() + 300, 'hourly', 'sap_hourly' );
 	}
+	if ( (int) get_option( 'sap_db_version' ) < 22 && function_exists( 'sap_std_drop_seeds' ) ) {
+		sap_std_drop_seeds(); // 0.44: no starter checklists.
+	}
 	update_option( 'sap_db_version', SAP_DB_VERSION, false );
 }
 

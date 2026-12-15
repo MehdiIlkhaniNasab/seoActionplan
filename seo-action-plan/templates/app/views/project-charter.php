@@ -48,7 +48,7 @@ $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 
 		<section class="sap-dossier-sec">
 			<header><span class="sap-dossier-n">۲</span><div><h2>تیم پروژه</h2><p>کارهای هر نقش به همین نفر واگذار می‌شود و ساعت هفتگی هر نفر در همین پروژه را جدا تعیین کنید.</p></div></header>
-			<div class="sap-team-grid">
+			<div class="sap-ct-team">
 				<?php foreach ( $roles as $r ) : ?>
 					<?php if ( 'کارفرما' === $r ) { continue; } ?>
 					<label class="sap-team-slot<?php echo empty( $c['team'][ $r ] ) ? ' is-empty' : ''; ?>"><span><?php echo esc_html( $r ); ?></span><select name="team[<?php echo esc_attr( $r ); ?>]"><option value="0">انتخاب نفر…</option><?php foreach ( $users as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( (int) ( $c['team'][ $r ] ?? 0 ), (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>

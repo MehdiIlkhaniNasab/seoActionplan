@@ -541,7 +541,7 @@ function sap_charter_monthly_tasks( $c ) {
 					'phase'     => $x['phase'],
 					'title'     => mb_substr( $x['t'] . ' (' . $label . 'ماه ' . sap_fa( $m ) . ')', 0, 240 ),
 					'items'     => array( $x['key'] ),
-					'checklist' => '' !== $x['std'] ? array() : $check, // A work standard carries the steps.
+					'checklist' => sap_standard_by_name( $x['std'] ) ? array() : $check, // A work checklist carries the steps.
 					'notes'     => $note,
 					'role'      => $x['role'],
 					'hours'     => max( 0.25, round( ( $p['n'] ? $p['n'] * $x['min'] : $x['min'] ) / 60, 2 ) ),
@@ -688,9 +688,9 @@ function sap_charter_task_std( $t, $scope ) {
 		if ( ! $x ) {
 			continue;
 		}
-		$units[] = $x['unit'];
-		if ( '' !== $x['std'] && ( '' === $sid || $sid === $x['std'] ) ) {
-			$sid = $x['std'];
+		$units[] = $x['unit'];		$xs = (string) ( sap_standard_by_name( $x['std'] )['id'] ?? '' );
+		if ( '' !== $xs && ( '' === $sid || $sid === $xs ) ) {
+			$sid = $xs;
 			$n  += (int) $x['qty'];
 		}
 	}

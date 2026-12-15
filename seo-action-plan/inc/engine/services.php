@@ -204,7 +204,7 @@ function sap_service_parse_rows( $rows ) {
 				$col['min'] = $i;
 			} elseif ( 'تکرار' === $h ) {
 				$col['rep'] = $i;
-			} elseif ( false !== mb_strpos( $h, 'استاندارد' ) ) {
+			} elseif ( preg_match( '/استاندارد|چک‌لیست کار/u', $h ) ) {
 				$col['std'] = $i;
 			}
 		}
@@ -242,7 +242,7 @@ function sap_service_parse_rows( $rows ) {
 			'unit'  => mb_substr( $unit, 0, 20 ),
 			'min'   => $min > 0 ? max( 5, min( 6000, $min ) ) : ( $unit ? sap_service_unit_minutes( $unit ) : 60 ),
 			'rep'   => null !== $col['rep'] ? sap_service_rep( $r[ $col['rep'] ] ?? '' ) : '',
-			'std'   => null !== $col['std'] ? (string) ( sap_standard_by_name( $r[ $col['std'] ] ?? '' )['id'] ?? '' ) : '',
+			'std'   => null !== $col['std'] ? sap_std_ref( $r[ $col['std'] ] ?? '' ) : '',
 		);
 	}
 	return array_values( array_filter( $phases, function ( $p ) {
@@ -460,7 +460,7 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 	if ( is_wp_error( $tid ) ) {
 		return $tid;
 	}
-	$values = array( array( 'عنوان تسک ها', 'مسئول', 'ددلاین', 'توضیحات', 'منابع', 'وضعیت', 'واحد', 'دقیقه برای هر واحد', 'تکرار', 'استاندارد کار' ) );
+	$values = array( array( 'عنوان تسک ها', 'مسئول', 'ددلاین', 'توضیحات', 'منابع', 'وضعیت', 'واحد', 'دقیقه برای هر واحد', 'تکرار', 'چک‌لیست کار' ) );
 	$fmt    = sap_gs_reset( $tid, array( 0 => 380, 1 => 110, 2 => 90, 3 => 380, 4 => 220, 5 => 70, 6 => 80, 7 => 110, 8 => 120, 9 => 150 ) );
 	$fmt[]  = sap_gs_fmt( $tid, 0, 1, 0, 10, '#0E2A47', '#FFFFFF', true );
 	$roles  = array();
@@ -469,7 +469,7 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 		$values[] = array( $ph['name'], '', '', sap_num( count( $ph['items'] ) ) . ' تسک', '', '' );
 		$fmt[]    = sap_gs_fmt( $tid, $r, $r + 1, 0, 10, '#E8EEF8', '#0E2A47', true );
 		foreach ( $ph['items'] as $it ) {
-			$values[] = array( $it['t'], $it['role'], '', $it['notes'], $it['src'], false, $it['unit'], (int) $it['min'], sap_service_rep_label( $it['rep'] ?? '' ), (string) ( sap_standard( $it['std'] ?? '' )['name'] ?? '' ) );
+			$values[] = array( $it['t'], $it['role'], '', $it['notes'], $it['src'], false, $it['unit'], (int) $it['min'], sap_service_rep_label( $it['rep'] ?? '' ), (string) ( sap_standard_by_name( $it['std'] ?? '' )['name'] ?? ( $it['std'] ?? '' ) ) );
 			$roles[]  = count( $values ) - 1;
 		}
 	}

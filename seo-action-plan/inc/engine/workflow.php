@@ -103,7 +103,7 @@ function sap_task_submit( $task, $result, $spent = null, $attachments = null, $f
 		}
 		sap_work_force( $task, $force );
 	}
-	if ( $task['work'] && false === mb_strpos( (string) $result, 'استاندارد «' ) ) {
+	if ( $task['work'] && false === mb_strpos( (string) $result, 'چک‌لیست «' ) ) {
 		$result = trim( trim( (string) $result ) . "\n\n" . sap_work_report( $task['work'] ) );
 	}
 	// The checklist is the backbone of the report: each item with its tick.
