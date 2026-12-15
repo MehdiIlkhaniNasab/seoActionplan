@@ -167,7 +167,7 @@ function sap_xlsx_rows( $path, $want = '' ) {
  * @return array phases
  */
 function sap_service_parse_rows( $rows ) {
-	$col = array( 't' => 0, 'role' => 1, 'notes' => 3, 'src' => 4 );
+	$col = array( 't' => 0, 'role' => 1, 'notes' => 3, 'src' => 4, 'unit' => null, 'min' => null );
 	foreach ( array_slice( $rows, 0, 5 ) as $r ) {
 		foreach ( $r as $i => $h ) {
 			$h = trim( (string) $h );
@@ -179,6 +179,10 @@ function sap_service_parse_rows( $rows ) {
 				$col['notes'] = $i;
 			} elseif ( 'منابع' === $h ) {
 				$col['src'] = $i;
+			} elseif ( 'واحد' === $h ) {
+				$col['unit'] = $i; // Sokan's own layout: unit and minutes are given, not guessed.
+			} elseif ( false !== mb_strpos( $h, 'دقیقه' ) ) {
+				$col['min'] = $i;
 			}
 		}
 	}
@@ -200,15 +204,20 @@ function sap_service_parse_rows( $rows ) {
 			$cur      = 0;
 		}
 		$role = trim( (string) ( $r[ $col['role'] ] ?? '' ) );
-		$unit = sap_service_guess_unit( $t );
+		$unit = null !== $col['unit'] ? trim( (string) ( $r[ $col['unit'] ] ?? '' ) ) : sap_service_guess_unit( $t );
+		if ( preg_match( '/\{([^}]+)\}/u', $t, $um ) ) {
+			$unit = '' !== $unit ? $unit : trim( $um[1] );
+			$t    = trim( preg_replace( '/\s*\{[^}]+\}\s*/u', ' ', $t ) );
+		}
+		$min  = null !== $col['min'] ? (int) sap_quality_num( (string) ( $r[ $col['min'] ] ?? '' ) ) : 0;
 		$phases[ $cur ]['items'][] = array(
 			'id'    => 'i' . substr( md5( $t . '|' . ( ++$n ) ), 0, 8 ),
 			't'     => mb_substr( $t, 0, 250 ),
 			'role'  => in_array( $role, sap_service_roles(), true ) ? $role : ( '' !== $role ? mb_substr( $role, 0, 30 ) : 'مدیر پروژه' ),
 			'notes' => mb_substr( trim( (string) ( $r[ $col['notes'] ] ?? '' ) ), 0, 1000 ),
 			'src'   => esc_url_raw( trim( (string) ( $r[ $col['src'] ] ?? '' ) ) ),
-			'unit'  => $unit,
-			'min'   => $unit ? sap_service_unit_minutes( $unit ) : 60,
+			'unit'  => mb_substr( $unit, 0, 20 ),
+			'min'   => $min > 0 ? max( 5, min( 6000, $min ) ) : ( $unit ? sap_service_unit_minutes( $unit ) : 60 ),
 		);
 	}
 	return array_values( array_filter( $phases, function ( $p ) {
