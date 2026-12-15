@@ -48,6 +48,8 @@ function sap_task_hydrate( $row ) {
 	$row['attachments']  = is_array( $att ) ? $att : array();
 	$chk                 = json_decode( (string) ( $row['checklist'] ?? '' ), true );
 	$row['checklist']    = is_array( $chk ) ? sap_checklist_clean( $chk ) : array();
+	$wrk                 = json_decode( (string) ( $row['work'] ?? '' ), true );
+	$row['work']         = is_array( $wrk ) && ! empty( $wrk['steps'] ) ? $wrk + array( 'once' => array(), 'rows' => array(), 'smp' => '', 'link' => 0, 'sample' => 0, 'unit' => '' ) : array();
 	$prg                 = json_decode( (string) ( $row['progress'] ?? '' ), true );
 	$row['progress']     = is_array( $prg ) ? $prg : array();
 	$row['started_at']   = (string) ( $row['started_at'] ?? '' );
@@ -169,6 +171,9 @@ function sap_task_save( $data, $id = 0 ) {
 	if ( array_key_exists( 'checklist', $data ) ) {
 		$items                = is_array( $data['checklist'] ) ? sap_checklist_clean( $data['checklist'] ) : sap_checklist_from_text( (string) $data['checklist'], $before['checklist'] ?? array() );
 		$fields['checklist']  = $items ? wp_json_encode( $items, JSON_UNESCAPED_UNICODE ) : null;
+	}
+	if ( array_key_exists( 'work', $data ) ) {
+		$fields['work'] = $data['work'] ? wp_json_encode( $data['work'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) : null;
 	}
 	if ( array_key_exists( 'progress', $data ) ) {
 		$fields['progress'] = $data['progress'] ? wp_json_encode( array_values( (array) $data['progress'] ), JSON_UNESCAPED_UNICODE ) : null;

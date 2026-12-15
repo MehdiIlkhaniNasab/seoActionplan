@@ -138,7 +138,7 @@ function sap_resolve_route( $route ) {
 	// Team members only have their tasks and the guide.
 	$allowed = array( 'my', 'guide', 'calendar', 'inbox', 'requests' );
 	if ( sap_is_pm() ) {
-		$allowed = array_merge( $allowed, array( 'pm', 'pmp', 'services', 'charter' ) );
+		$allowed = array_merge( $allowed, array( 'pm', 'pmp', 'services', 'standards', 'charter' ) );
 	}
 	if ( sap_is_coord() ) {
 		$allowed[] = 'coord';
@@ -169,6 +169,8 @@ function sap_resolve_route( $route ) {
 			return array_merge( $out, array( 'view' => 'pm-charter', 'title' => 'شناسنامه پروژه‌ها', 'nav' => 'charter', 'vars' => array() ) );
 		case 'services':
 			return array_merge( $out, array( 'view' => 'services', 'title' => 'خدمات و چک‌لیست‌ها', 'nav' => 'services', 'vars' => array() ) );
+		case 'standards':
+			return array_merge( $out, array( 'view' => 'standards', 'title' => 'استانداردهای کار', 'nav' => 'standards', 'vars' => array() ) );
 		case 'team':
 			return array_merge( $out, array( 'view' => 'team', 'title' => 'تیم و اعضا', 'nav' => 'team', 'vars' => array() ) );
 		case 'learning':

@@ -28,7 +28,14 @@
 	}
 
 	function post(path, data) {
-		return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) });
+		return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).catch(function (e) {
+			// A task whose work standard is not complete: a manager may close it with a reason.
+			if (e.code === 'sap_work_gate' && e.data && e.data.force && !(data && data.force)) {
+				var why = window.prompt(e.message);
+				if (why && why.trim()) { return post(path, Object.assign({}, data || {}, { force: why.trim() })); }
+			}
+			throw e;
+		});
 	}
 
 	/* ---- Toast ---- */
@@ -4447,5 +4454,152 @@
 		if (!wrap || location.hash) { return; }
 		var w = wrap.getBoundingClientRect(), r = now.getBoundingClientRect();
 		wrap.scrollLeft += (r.left + r.width / 2) - (w.left + w.width / 2);
+	})();
+	/* ---- Work standards: picker in task forms, the grid on a task ---- */
+	(function () {
+		var fa = function (v) { return String(v).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); };
+		var sync = function (box) {
+			var sel = box.querySelector('[data-sap-std-select]');
+			var unit = sel.options[sel.selectedIndex].getAttribute('data-unit');
+			var u = box.querySelector('[data-sap-std-units]');
+			u.hidden = !unit;
+			box.querySelector('[data-sap-std-unit]').textContent = unit || '';
+			box.classList.toggle('is-on', !!sel.value);
+		};
+		// The title suggests the standard and the count: «آپلود ۳۶ محصول».
+		document.addEventListener('input', function (ev) {
+			if (ev.target.name !== 'title') { return; }
+			var form = ev.target.form;
+			var box = form && form.querySelector('[data-sap-std-field]');
+			if (!box || box._manual) { return; }
+			var t = fa(ev.target.value), bare = t.replace(/\d+(\s*عدد)?/g, ' ').replace(/\s+/g, ' ').trim(), best = null, len = 0;
+			var sel = box.querySelector('[data-sap-std-select]');
+			Array.prototype.forEach.call(sel.options, function (o) {
+				(o.getAttribute('data-match') || '').split(',').forEach(function (m) { m = m.trim(); if (m && (t.indexOf(m) > -1 || bare.indexOf(m) > -1) && m.length > len) { best = o; len = m.length; } });
+			});
+			sel.value = best ? best.value : '';
+			if (best && best.getAttribute('data-unit')) {
+				var n = t.match(/(\d+)/);
+				if (n) { box.querySelector('[name="work_n"]').value = n[1]; }
+			}
+			sync(box);
+		});
+		document.addEventListener('change', function (ev) {
+			var box = ev.target.closest('[data-sap-std-field]');
+			if (box && ev.target.matches('[data-sap-std-select]')) { box._manual = true; sync(box); }
+		});
+		var send = function (grid, d, b) {
+			d.html = 1;
+			if (b) { b.disabled = true; }
+			return post('task/' + grid.getAttribute('data-sap-work') + '/work', d).then(function (r) {
+				if (r.html !== undefined) {
+					var wrap = document.createElement('div');
+					wrap.innerHTML = r.html;
+					var next = wrap.firstElementChild;
+					if (next) { grid.replaceWith(next); } else { grid.remove(); }
+				}
+				if (d.do !== 'tick' && d.do !== 'link' && d.do !== 'name') { toast(r.msg); }
+				return r;
+			}).catch(function (e) { if (b) { b.disabled = false; } toast(e.message, true); });
+		};
+		document.addEventListener('click', function (ev) {
+			var b = ev.target.closest('[data-sap-wg]');
+			if (!b || b.tagName === 'INPUT') { return; }
+			var grid = b.closest('[data-sap-work]');
+			var tr = b.closest('tr[data-row]');
+			var d = { do: b.getAttribute('data-sap-wg'), row: tr ? tr.getAttribute('data-row') : -1, step: b.getAttribute('data-step') || '' };
+			if (d.do === 'tick') { d.on = b.getAttribute('aria-pressed') !== 'true'; }
+			if (d.do === 'all') { d.on = !!b.getAttribute('data-on'); }
+			if (d.do === 'flag' || d.do === 'sample_back') {
+				var note = window.prompt('چه چیزی باید اصلاح شود؟');
+				if (!note || !note.trim()) { return; }
+				d.note = note.trim();
+			}
+			if (d.do === 'remove' && !confirm('استاندارد از این کار برداشته شود؟ تیک‌ها و لینک‌های ثبت‌شده پاک می‌شوند.')) { return; }
+			send(grid, d, b);
+		});
+		document.addEventListener('change', function (ev) {
+			var el = ev.target.closest('[data-sap-wg]');
+			if (!el) { return; }
+			var grid = el.closest('[data-sap-work]');
+			var tr = el.closest('tr[data-row]');
+			var d = { do: el.getAttribute('data-sap-wg'), row: tr ? tr.getAttribute('data-row') : -1, step: el.getAttribute('data-step') || '' };
+			if (el.type === 'checkbox') { d.on = el.checked; }
+			if (d.do === 'link') { d.url = el.value.trim(); }
+			if (d.do === 'name') { d.n = el.value.trim(); }
+			send(grid, d);
+		});
+		document.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-wg-rows]');
+			if (!f) { return; }
+			ev.preventDefault();
+			send(f.closest('[data-sap-work]'), { do: 'rows', n: f.n.value, names: f.names.value }, f.querySelector('[type=submit]'));
+		});
+	})();
+
+	/* ---- Work standards page ---- */
+	(function () {
+		var doc = document.querySelector('[data-sap-std]');
+		document.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-std-form]');
+			if (!f) { return; }
+			ev.preventDefault();
+			var fd = new FormData(f);
+			fd.append('do', 'save');
+			var b = f.querySelector('[type=submit]');
+			busy(b, '…');
+			api('standards', { method: 'POST', body: fd }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname + '?s=' + encodeURIComponent(r.id); }, 600); }).catch(function (e) { idle(b); toast(e.message, true); });
+		});
+		document.addEventListener('click', function (ev) {
+			var g = ev.target.closest('[data-sap-std-global]');
+			if (g) {
+				busy(g, '…');
+				post('standards', { do: g.getAttribute('data-sap-std-global'), id: doc ? doc.getAttribute('data-sap-std') : '' }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 800); }).catch(function (e) { idle(g); toast(e.message, true); });
+			}
+		});
+		if (!doc) { return; }
+		var id = doc.getAttribute('data-sap-std');
+		var save = function (f) { return post('standards', Object.assign({ do: 'save', id: id }, f)).then(function () { toast('ذخیره شد'); }).catch(function (e) { toast(e.message, true); }); };
+		var step = function (op, args, reload) { return post('standards', { do: 'step', id: id, op: op, args: args }).then(function () { if (reload) { location.reload(); } else { toast('ذخیره شد'); } }).catch(function (e) { toast(e.message, true); }); };
+		doc.addEventListener('change', function (ev) {
+			var el = ev.target;
+			var f = el.getAttribute('data-sap-std-f');
+			if (f) { var o = {}; o[f] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value; save(o); return; }
+			var li = el.closest('[data-sap-std-step]');
+			if (li && el.getAttribute('data-k')) {
+				var a = { step: li.getAttribute('data-sap-std-step') };
+				a[el.getAttribute('data-k')] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
+				if (el.getAttribute('data-k') === 'wait') { li.classList.toggle('is-wait', el.checked); }
+				if (el.getAttribute('data-k') === 'req') { li.classList.toggle('is-opt', !el.checked); }
+				step('set', a, el.getAttribute('data-k') === 's');
+			}
+		});
+		doc.addEventListener('click', function (ev) {
+			var b = ev.target.closest('[data-sap-std-op]');
+			if (!b) { return; }
+			var li = b.closest('[data-sap-std-step]');
+			var op = b.getAttribute('data-sap-std-op');
+			if (op === 'move' && li) {
+				var dir = b.getAttribute('data-dir');
+				var to = dir === 'up' ? li.previousElementSibling : li.nextElementSibling;
+				if (to) { if (dir === 'up') { to.before(li); } else { to.after(li); } b.focus(); }
+				step('move', { step: li.getAttribute('data-sap-std-step'), dir: dir });
+			} else if (op === 'remove' && li) {
+				step('remove', { step: li.getAttribute('data-sap-std-step') });
+				li.remove();
+			} else if (op === 'delete') {
+				if (!confirm('این استاندارد حذف شود؟ کارهایی که از آن ساخته شده‌اند جدولشان را نگه می‌دارند.')) { return; }
+				post('standards', { do: 'delete', id: id }).then(function (r) { toast(r.msg); setTimeout(function () { location.href = location.pathname; }, 600); }).catch(function (e) { toast(e.message, true); });
+			} else if (op === 'pull' || op === 'sheet') {
+				busy(b, '…');
+				post('standards', { do: op, id: id }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 800); }).catch(function (e) { idle(b); toast(e.message, true); });
+			}
+		});
+		doc.addEventListener('submit', function (ev) {
+			var f = ev.target.closest('[data-sap-std-add]');
+			if (!f) { return; }
+			ev.preventDefault();
+			step('add', { t: f.t.value, s: f.getAttribute('data-sap-std-add'), req: f.req && f.req.checked ? 1 : 0, wait: f.wait && f.wait.checked ? 1 : 0 }, true);
+		});
 	})();
 })();

@@ -10,7 +10,22 @@ defined( 'ABSPATH' ) || exit;
 
 $items = (array) ( $items ?? array() );
 $on    = (bool) $items;
+$stds  = empty( $work ) ? sap_standards() : array();
 ?>
+<?php if ( $stds ) : ?>
+	<div class="sap-std-field" data-sap-std-field>
+		<label class="sap-std-pick"><span><b>استاندارد کار</b><small class="sap-muted">چک‌لیست استاندارد همین نوع کار، برای هر واحد جدا. از روی عنوان پیشنهاد می‌شود.</small></span>
+			<select name="work_std" data-sap-std-select>
+				<option value="" data-unit="">— بدون استاندارد —</option>
+				<?php foreach ( $stds as $s ) : ?><option value="<?php echo esc_attr( $s['id'] ); ?>" data-unit="<?php echo esc_attr( $s['unit'] ); ?>" data-match="<?php echo esc_attr( $s['match'] ); ?>"><?php echo esc_html( $s['name'] . ( '' !== $s['unit'] ? ' (هر ' . $s['unit'] . ')' : '' ) ); ?></option><?php endforeach; ?>
+			</select>
+		</label>
+		<div class="sap-std-units" data-sap-std-units hidden>
+			<label>تعداد <span data-sap-std-unit></span><input type="number" name="work_n" min="1" max="500" value="1"></label>
+			<label>نام‌ها (اختیاری، هر خط یکی)<textarea name="work_names" rows="3" placeholder="کفش مدل X&#10;کفش مدل Y"></textarea></label>
+		</div>
+	</div>
+<?php endif; ?>
 <div class="sap-check-field<?php echo $on ? ' is-on' : ''; ?>" data-sap-check-field>
 	<input type="hidden" name="checklist_sent" value="1">
 	<label class="sap-switch">

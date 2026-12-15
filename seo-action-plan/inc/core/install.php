@@ -136,6 +136,7 @@ function sap_install() {
 		attachments longtext NULL,
 		checklist longtext NULL,
 		progress longtext NULL,
+		work longtext NULL,
 		started_at datetime NULL,
 		repeat_every varchar(10) NOT NULL DEFAULT '',
 		repeat_next bigint(20) unsigned NOT NULL DEFAULT 0,

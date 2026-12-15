@@ -187,6 +187,7 @@ function sap_charter_scope( $c ) {
 				'qty'     => $qty,
 				'min'     => (int) $it['min'],
 				'rep'     => $rep,
+				'std'     => (string) ( $it['std'] ?? '' ),
 				'once'    => $once,
 				'hours'   => $rep ? round( $once * max( 1, (int) $c['months'] ), 2 ) : $once,
 			);
@@ -195,7 +196,7 @@ function sap_charter_scope( $c ) {
 	foreach ( $c['extras'] as $i => $x ) {
 		$min   = $x['unit'] ? sap_service_unit_minutes( $x['unit'] ) : 120;
 		$h     = round( ( $x['qty'] ? $x['qty'] * $min : $min ) / 60, 2 );
-		$out[] = array( 'key' => 'x:' . $i, 'sid' => 'x', 'service' => 'خارج از چک‌لیست', 'phase' => 'تعهدات دیگر', 'pi' => 99, 't' => $x['t'], 'role' => $x['role'], 'notes' => '', 'src' => '', 'unit' => $x['unit'], 'qty' => $x['qty'], 'min' => $min, 'rep' => '', 'once' => $h, 'hours' => $h );
+		$out[] = array( 'key' => 'x:' . $i, 'sid' => 'x', 'service' => 'خارج از چک‌لیست', 'phase' => 'تعهدات دیگر', 'pi' => 99, 't' => $x['t'], 'role' => $x['role'], 'notes' => '', 'src' => '', 'unit' => $x['unit'], 'qty' => $x['qty'], 'min' => $min, 'rep' => '', 'std' => '', 'once' => $h, 'hours' => $h );
 	}
 	return $out;
 }
@@ -540,12 +541,13 @@ function sap_charter_monthly_tasks( $c ) {
 					'phase'     => $x['phase'],
 					'title'     => mb_substr( $x['t'] . ' (' . $label . 'ماه ' . sap_fa( $m ) . ')', 0, 240 ),
 					'items'     => array( $x['key'] ),
-					'checklist' => $check,
+					'checklist' => '' !== $x['std'] ? array() : $check, // A work standard carries the steps.
 					'notes'     => $note,
 					'role'      => $x['role'],
 					'hours'     => max( 0.25, round( ( $p['n'] ? $p['n'] * $x['min'] : $x['min'] ) / 60, 2 ) ),
 					'week'      => (int) $p['week'],
 					'month'     => $m,
+					'n'         => (int) $p['n'],
 					'on'        => true,
 				);
 			}
@@ -658,12 +660,54 @@ function sap_charter_create( $project, $off = array() ) {
 		) );
 		if ( $id ) {
 			$made[ $t['id'] ] = (int) $id;
+			$std = sap_charter_task_std( $t, $scope );
+			if ( $std ) {
+				sap_work_apply( $id, $std['sid'], $std['n'] );
+			}
 		}
 	}
 	$c['created']['map'] = (array) ( $c['created']['map'] ?? array() ) + $made; // Keys kept as they are.
 	$c['created']['at']  = sap_now();
 	sap_charter_put( $pid, $c );
 	return array( 'n' => count( $made ), 'msg' => sprintf( '%s کار از شناسنامه ساخته شد و هر کدام در هفته خودش در اکشن پلن قرار گرفت.', sap_num( count( $made ) ) ) );
+}
+
+/**
+ * The work standard of a plan task: the one its items name, else the one its
+ * title matches (only when that standard's unit is the items' unit, or it is a
+ * one-off). Count: the month's share, the items' counts, or the number in the title.
+ *
+ * @return array|null {sid, n}
+ */
+function sap_charter_task_std( $t, $scope ) {
+	$sid   = '';
+	$n     = 0;
+	$units = array();
+	foreach ( (array) $t['items'] as $k ) {
+		$x = $scope[ $k ] ?? null;
+		if ( ! $x ) {
+			continue;
+		}
+		$units[] = $x['unit'];
+		if ( '' !== $x['std'] && ( '' === $sid || $sid === $x['std'] ) ) {
+			$sid = $x['std'];
+			$n  += (int) $x['qty'];
+		}
+	}
+	if ( '' === $sid ) {
+		$hit = sap_std_suggest( $t['title'] );
+		$std = $hit ? sap_standard( $hit['sid'] ) : null;
+		if ( ! $std || ( '' !== $std['unit'] && ! in_array( $std['unit'], $units, true ) ) ) {
+			return null;
+		}
+		return array( 'sid' => $std['id'], 'n' => ! empty( $t['n'] ) ? (int) $t['n'] : $hit['n'] );
+	}
+	if ( ! empty( $t['n'] ) ) {
+		$n = (int) $t['n'];
+	} elseif ( preg_match( '/(\d+)/u', sap_quality_num( $t['title'] ), $m ) && ( ! $n || count( (array) $t['items'] ) > 1 ) ) {
+		$n = (int) $m[1];
+	}
+	return array( 'sid' => $sid, 'n' => max( 1, $n ) );
 }
 
 /**

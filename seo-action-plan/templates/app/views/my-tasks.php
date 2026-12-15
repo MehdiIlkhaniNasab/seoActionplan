@@ -200,6 +200,7 @@ $guide = function ( $notes ) {
 							</ul>
 						</div>
 					<?php endif; ?>
+					<?php sap_view( 'work-grid', array( 't' => $t ) ); ?>
 					<?php if ( sap_nudge_open( $t ) ) : ?>
 						<div class="sap-nudge-banner">
 							<b>📣 <?php echo esc_html( sap_user_name( $t['nudged_by'] ) ?: 'مدیر' ); ?> وضعیت این کار را خواسته</b>

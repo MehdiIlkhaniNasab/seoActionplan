@@ -404,6 +404,12 @@ function sap_task_quick_save( $task, $p ) {
 		$msg = $r['msg'];
 		unset( $data['status'] );
 	}
+	if ( 'done' === ( $data['status'] ?? '' ) && '' !== ( $gate = sap_work_gate( $task ) ) ) {
+		if ( '' === trim( (string) ( $p['force'] ?? '' ) ) ) {
+			return new WP_Error( 'sap_work_gate', $gate . ' برای بستن، دلیل را بنویسید.', array( 'status' => 409, 'force' => true ) );
+		}
+		sap_work_force( $task, $p['force'] );
+	}
 	if ( $data ) {
 		sap_task_save( $data, $task['id'] );
 		if ( isset( $data['status'] ) && 'done' === $data['status'] ) {

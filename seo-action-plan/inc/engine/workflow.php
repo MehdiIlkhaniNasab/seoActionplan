@@ -91,7 +91,21 @@ function sap_days_late( $date ) {
  *
  * @return array|WP_Error
  */
-function sap_task_submit( $task, $result, $spent = null, $attachments = null ) {
+function sap_task_submit( $task, $result, $spent = null, $attachments = null, $force = '' ) {
+	// A work standard on the task: not closed until it is complete (a manager may, with a reason).
+	$gate = sap_work_gate( $task );
+	if ( '' !== $gate ) {
+		if ( ! sap_can() ) {
+			return new WP_Error( 'sap_work_gate', $gate, array( 'status' => 409 ) );
+		}
+		if ( '' === trim( (string) $force ) ) {
+			return new WP_Error( 'sap_work_gate', $gate . ' برای بستن، دلیل را بنویسید.', array( 'status' => 409, 'force' => true ) );
+		}
+		sap_work_force( $task, $force );
+	}
+	if ( $task['work'] && false === mb_strpos( (string) $result, 'استاندارد «' ) ) {
+		$result = trim( trim( (string) $result ) . "\n\n" . sap_work_report( $task['work'] ) );
+	}
 	// The checklist is the backbone of the report: each item with its tick.
 	$items = (array) $task['checklist'];
 	$all   = $items && count( array_filter( $items, function ( $i ) {
@@ -138,6 +152,18 @@ function sap_task_review( $task, $do, $note = '' ) {
 	}
 	$m = $task['assignee'] ? sap_member( $task['assignee'] ) : null;
 	$p = sap_project( $task['project_id'] );
+	$flagged = array();
+	foreach ( (array) ( $task['work']['rows'] ?? array() ) as $i => $r ) {
+		if ( '' !== (string) ( $r['back'] ?? '' ) ) {
+			$flagged[] = '«' . ( $r['n'] ?: $task['work']['unit'] . ' ' . sap_fa( $i + 1 ) ) . '»: ' . $r['back'];
+		}
+	}
+	if ( 'approve' === $do && $flagged ) {
+		return new WP_Error( 'sap_review', 'ردیف‌هایی برگشت خورده‌اند؛ به‌جای تأیید، بازخورد بدهید.' );
+	}
+	if ( 'feedback' === $do && $flagged ) {
+		$note = trim( trim( (string) $note ) . "\n" . implode( "\n", $flagged ) );
+	}
 	if ( 'approve' === $do ) {
 		sap_task_save( array( 'status' => 'done', 'review_note' => '' ), $task['id'] );
 		return array( 'msg' => 'تأیید شد و در لاگ اقدامات و گزارش ماهانه ثبت شد.' );
@@ -556,7 +582,7 @@ add_action( 'rest_api_init', function () {
 			foreach ( $links as $l ) {
 				$keep[] = array( 'type' => 'link', 'url' => $l, 'name' => '' );
 			}
-			$r = sap_task_submit( $t, (string) $req->get_param( 'result' ), null !== $req->get_param( 'spent' ) ? (string) $req->get_param( 'spent' ) : null, $keep );
+			$r = sap_task_submit( $t, (string) $req->get_param( 'result' ), null !== $req->get_param( 'spent' ) ? (string) $req->get_param( 'spent' ) : null, $keep, (string) $req->get_param( 'force' ) );
 			return is_wp_error( $r ) ? $r : array_merge( array( 'ok' => true ), $r );
 		},
 	) );
@@ -712,6 +738,9 @@ add_action( 'admin_post_sap_pm_task', function () {
 		'section'    => sap_post( 'section' ),
 		'dup_ok'     => sap_post( 'dup_ok' ),
 	) );
+	if ( ! is_wp_error( $r ) && $r ) {
+		sap_work_from_post( (int) $r );
+	}
 	if ( ! is_wp_error( $r ) && $r && '' !== (string) sap_post( 'draft_id' ) ) {
 		sap_draft_done( sanitize_key( (string) sap_post( 'draft_id' ) ), (int) $r ); // Completed from a draft.
 	}

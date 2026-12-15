@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 $services = sap_services();
 $roles    = sap_service_roles();
+$stds     = sap_standards();
 // phpcs:ignore WordPress.Security.NonceVerification
 $cur_id   = isset( $_GET['s'] ) ? sanitize_key( wp_unslash( $_GET['s'] ) ) : (string) array_key_first( $services );
 $cur      = $services[ $cur_id ] ?? null;
@@ -40,6 +41,7 @@ $sum      = function ( $sv ) {
 		<h1>خدمات و چک‌لیست‌ها</h1>
 		<p class="sap-muted">چک‌لیست صفر تا صد هر خدمت. در شناسنامه پروژه همین‌ها انتخاب می‌شوند و برنامه‌ریز کارها را از رویشان می‌سازد.</p>
 	</div>
+	<a class="sap-btn is-ghost" href="<?php echo esc_url( sap_url( 'standards' ) ); ?>">استانداردهای کار</a>
 	<a class="sap-btn is-primary" href="<?php echo esc_url( sap_url( 'services', array( 'new' => 1 ) ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?>خدمت جدید</a>
 </header>
 
@@ -125,6 +127,7 @@ $sum      = function ( $sv ) {
 							<div class="sap-pb-stage-body">
 								<ul class="sap-pb-items">
 									<?php foreach ( $ph['items'] as $it ) : ?>
+										<?php $it += array( 'rep' => '', 'std' => '' ); ?>
 										<li class="sap-pb-item<?php echo '' !== $it['unit'] ? ' is-counted' : ''; ?><?php echo '' !== $it['rep'] ? ' is-monthly' : ''; ?>" data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
 											<div class="sap-pb-item-main">
 												<input type="text" class="sap-pb-item-t" data-f="t" value="<?php echo esc_attr( $it['t'] ); ?>" aria-label="عنوان آیتم">
@@ -134,6 +137,7 @@ $sum      = function ( $sv ) {
 												<label class="sap-pb-role"><span class="screen-reader-text">نقش</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-unit" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی = یک‌بار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—"></label>
 												<label class="sap-pb-rep" title="کار تکرارشونده: هر ماه قرارداد یک بار ساخته می‌شود (کار شمارشی در هفته‌های همان ماه پخش می‌شود)"><span class="screen-reader-text">تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه · اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
+												<label class="sap-pb-std" title="استاندارد کار: چک‌لیست هر واحد این آیتم، روی کارهایی که از شناسنامه ساخته می‌شوند"><span class="screen-reader-text">استاندارد کار</span><select data-f="std"><option value="">— بدون استاندارد —</option><?php foreach ( $stds as $sd ) : ?><option value="<?php echo esc_attr( $sd['id'] ); ?>" <?php selected( $sd['id'], $it['std'] ?? '' ); ?>><?php echo esc_html( $sd['name'] ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-min" title="دقیقه برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>
 												<span class="sap-pb-tools">
 													<button type="button" class="sap-icon-btn" data-sap-item-move="up" title="بالاتر">↑</button>

@@ -64,6 +64,7 @@ $link     = function ( $key, $url, $icon, $label, $badge = 0 ) use ( $nav ) {
 					$link( 'calendar', sap_url( 'calendar' ), 'calendar', 'تقویم کارها' );
 					$link( 'charter', sap_url( 'charter' ), 'log', 'شناسنامه پروژه‌ها' );
 					$link( 'services', sap_url( 'services' ), 'list', 'خدمات و چک‌لیست‌ها' );
+					$link( 'standards', sap_url( 'standards' ), 'check', 'استانداردهای کار' );
 				}
 			}
 			$link( 'my', sap_url( 'my' ), 'check', 'کارهای من', $my_open );
@@ -88,6 +89,7 @@ $link     = function ( $key, $url, $icon, $label, $badge = 0 ) use ( $nav ) {
 				<a class="sap-nav-add <?php echo 'new' === $nav ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_url( 'new' ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?><span>پروژه جدید</span></a>
 				<p class="sap-nav-h">ابزار</p>
 				<?php $link( 'services', sap_url( 'services' ), 'list', 'خدمات و چک‌لیست‌ها' ); ?>
+				<?php $link( 'standards', sap_url( 'standards' ), 'check', 'استانداردهای کار' ); ?>
 				<?php $link( 'team', sap_url( 'team' ), 'users', 'تیم و اعضا' ); ?>
 				<?php $link( 'learning', sap_url( 'learning' ), 'brain', 'یادگیری بین پروژه‌ها' ); ?>
 				<?php $link( 'settings', sap_url( 'settings' ), 'settings', 'تنظیمات و اتصال‌ها' ); ?>

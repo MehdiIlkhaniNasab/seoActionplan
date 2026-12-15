@@ -73,6 +73,8 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 			</div>
 		<?php endif; ?>
 
+		<?php sap_view( 'work-grid', array( 't' => $t ) ); ?>
+
 		<?php sap_view( 'progress-log', array( 't' => $t, 'form' => true ) ); ?>
 
 		<?php if ( '' !== $t['result'] || $t['attachments'] ) : ?>
@@ -151,7 +153,7 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 					<input type="hidden" name="needs_client" value="0">
 					<label class="sap-check sap-client-tick"><input type="checkbox" name="needs_client" value="1" <?php checked( (bool) $t['needs_client'] ); ?>> 🛡 نیاز به تأیید کارفرما <small class="sap-muted">— پیش از اجرا در پورتال پایلوت برای کارفرما فرستاده می‌شود؛ بدون تیک نیازی به تأیید نیست</small></label>
 					<label>توضیحات<textarea name="notes" rows="6" data-sap-task-notes-input><?php echo esc_textarea( $t['notes'] ); ?></textarea></label>
-					<?php sap_view( 'checklist-field', array( 'items' => $t['checklist'] ) ); ?>
+					<?php sap_view( 'checklist-field', array( 'items' => $t['checklist'], 'work' => $t['work'] ) ); ?>
 					<details class="sap-more">
 						<summary>بیشتر <small>ماه، Focus، ساعت، خروجی مطلوب، گزارش</small></summary>
 						<div class="sap-grid-3">

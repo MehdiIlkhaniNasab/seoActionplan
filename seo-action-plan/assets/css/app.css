@@ -3766,3 +3766,110 @@ form.is-drafting { outline: 2px solid var(--m-acc); outline-offset: 10px; border
 .sap-app .sap-cl-row:focus-within summary, .sap-app .sap-cl-row > summary:focus-visible { outline: 2px solid var(--tide); outline-offset: 2px; }
 @media (max-width: 600px) { .sap-app .sap-cl-row > summary { grid-template-columns: minmax(0, 1fr) 44px; } .sap-app .sap-cl-row i { grid-column: 1 / -1; grid-row: 2; } }
 .sap-app .sap-chip.is-monthly { background: #E8F0FE; color: var(--tide); font-size: 11px; padding: 1px 8px; }
+
+/* ===== Work standards ===================================================== */
+/* The grid on a task: units × steps, a sticky name column, square ticks. */
+.sap-app .sap-wg { margin: 14px 0; border: 1px solid #D5DEEA; border-radius: 14px; padding: 14px 16px; background: #fff; }
+.sap-app .sap-wg.is-complete { border-color: #A7E3C9; background: linear-gradient(#F3FBF7, #fff 120px); }
+.sap-app .sap-wg-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.sap-app .sap-wg-kicker { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+.sap-app .sap-wg-head b { font-size: 15px; color: var(--deep); }
+.sap-app .sap-wg-score { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.sap-app .sap-wg-score strong { font-size: 26px; line-height: 1; font-weight: 900; color: var(--deep); font-variant-numeric: tabular-nums; }
+.sap-app .sap-wg-score span { font-size: 12px; color: var(--muted); }
+.sap-app .sap-wg-bar { height: 6px; border-radius: 99px; background: #E5E9F0; margin: 10px 0 12px; overflow: hidden; }
+.sap-app .sap-wg-bar i { display: block; height: 100%; background: var(--kelp); border-radius: inherit; transition: width .25s ease; }
+.sap-app .sap-wg-once h4 { margin: 10px 0 6px; font-size: 12.5px; color: var(--deep); }
+.sap-app .sap-wg-once ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sap-app .sap-wg-once li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+.sap-app .sap-wg-once li label { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; flex: 1 1 0; min-width: 0; cursor: pointer; }
+.sap-app .sap-wg-once li.is-done span { color: var(--muted); text-decoration: line-through; text-decoration-color: #9DB0C6; }
+.sap-app .sap-wg-once li.is-wait:not(.is-done) { background: var(--buoy-soft, #FFF4DB); }
+.sap-app .sap-wg-req { font-style: normal; font-size: 10.5px; color: #7A4E0A; border: 1px solid #F1D49A; border-radius: 99px; padding: 0 7px; }
+.sap-app .sap-wg-gate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #EEF4FF; border: 1px dashed #9DB8F2; margin: 10px 0; font-size: 13px; }
+.sap-app .sap-wg-gate.is-sent { background: #FFF4DB; border-color: #E9C46A; }
+.sap-app .sap-wg-gate p { margin: 0; flex: 1 1 280px; }
+.sap-app .sap-wg-gate-act { display: flex; gap: 6px; }
+.sap-app .sap-wg-legend { list-style: none; margin: 8px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; font-size: 12px; color: #334155; }
+.sap-app .sap-wg-legend li { display: flex; gap: 6px; align-items: baseline; }
+.sap-app .sap-wg-legend i { font-style: normal; font-weight: 800; color: var(--deep); background: var(--foam); border-radius: 6px; min-width: 20px; text-align: center; font-size: 11px; padding: 1px 4px; }
+.sap-app .sap-wg-legend small { color: var(--muted); }
+.sap-app .sap-wg-scroll { overflow-x: auto; border: 1px solid #E3E9F2; border-radius: 10px; max-height: 520px; overflow-y: auto; }
+.sap-app .sap-wg-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+.sap-app .sap-wg-table th, .sap-app .sap-wg-table td { padding: 5px 4px; border-bottom: 1px solid #EEF2F7; text-align: center; vertical-align: middle; background: #fff; }
+.sap-app .sap-wg-table thead th { position: sticky; top: 0; z-index: 2; background: var(--foam); color: var(--deep); font-weight: 800; font-size: 11.5px; }
+.sap-app .sap-wg-table thead th.is-opt { color: var(--muted); font-weight: 600; }
+.sap-app .sap-wg-table .sap-wg-name { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; min-width: 150px; max-width: 220px; padding-inline: 10px 6px; border-inline-start: 3px solid transparent; font-weight: 600; }
+.sap-app .sap-wg-table thead .sap-wg-name { z-index: 3; }
+.sap-app .sap-wg-table .sap-wg-name input { width: 100%; border: 0; background: transparent; padding: 3px 0; font: inherit; color: var(--deep); }
+.sap-app .sap-wg-table .sap-wg-name input:focus { outline: 2px solid var(--tide); outline-offset: 1px; border-radius: 4px; }
+.sap-app .sap-wg-cell { width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid #C3CEDD; background: #fff; cursor: pointer; padding: 0; display: inline-grid; place-items: center; transition: background .12s, border-color .12s; }
+.sap-app .sap-wg-cell:hover:not(:disabled) { border-color: var(--kelp); }
+.sap-app .sap-wg-cell:focus-visible { outline: 2px solid var(--tide); outline-offset: 2px; }
+.sap-app .sap-wg-cell.is-on { background: var(--kelp); border-color: var(--kelp); }
+.sap-app .sap-wg-cell.is-on::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
+.sap-app .sap-wg-cell:disabled { cursor: default; opacity: .55; }
+.sap-app .sap-wg-table td.sap-wg-link { min-width: 170px; text-align: start; }
+.sap-app .sap-wg-table td.sap-wg-link input { width: 100%; font-size: 12px; padding: 4px 8px; border: 1px solid #D5DEEA; border-radius: 7px; }
+.sap-app .sap-wg-table td.sap-wg-link a { font-size: 12px; }
+.sap-app .sap-wg-table td.sap-wg-state { min-width: 96px; text-align: start; white-space: nowrap; font-size: 12px; }
+.sap-app .sap-wg-table tr.is-ok .sap-wg-name { border-inline-start-color: var(--kelp); }
+.sap-app .sap-wg-table tr.is-ok td, .sap-app .sap-wg-table tr.is-ok th { background: #F6FCF9; }
+.sap-app .sap-wg-table tr.is-locked td, .sap-app .sap-wg-table tr.is-locked th { background: repeating-linear-gradient(-45deg, #fff 0 8px, #F4F6FA 8px 16px); color: var(--muted); }
+.sap-app .sap-wg-table tr.is-back .sap-wg-name { border-inline-start-color: var(--flare); }
+.sap-app .sap-wg-table tr.is-back td, .sap-app .sap-wg-table tr.is-back th { background: #FFF5F5; }
+.sap-app .sap-wg-table tr.is-check th.sap-wg-name { box-shadow: inset 0 0 0 2px var(--buoy); }
+.sap-app .sap-wg-back { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--flare); vertical-align: middle; }
+.sap-app .sap-wg-pick { display: block; font-style: normal; font-size: 10.5px; color: #7A4E0A; font-weight: 700; }
+.sap-app .sap-wg-note { font-size: 12.5px; margin: 6px 0; }
+.sap-app .sap-wg-note.is-bad { color: var(--flare); }
+.sap-app .sap-wg-left { margin: 10px 0 0; font-size: 12.5px; color: #7A4E0A; }
+.sap-app .sap-wg-admin { margin-top: 10px; font-size: 12.5px; }
+.sap-app .sap-wg-admin summary { cursor: pointer; color: var(--muted); }
+.sap-app .sap-wg-admin form { display: grid; gap: 8px; margin: 8px 0; max-width: 460px; }
+.sap-app .sap-linkbtn.is-danger { color: var(--flare); }
+.sap-app .sap-mini-prog.is-std i { background: var(--deep); }
+.sap-app .sap-mini-prog.is-std.is-full i { background: var(--kelp); }
+
+/* Picker in task forms. */
+.sap-app .sap-std-field { border: 1px dashed #C3CEDD; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.sap-app .sap-std-field.is-on { border-style: solid; border-color: var(--deep); background: #F7FAFE; }
+.sap-app .sap-std-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); gap: 10px; align-items: center; }
+.sap-app .sap-std-pick > span { display: grid; gap: 2px; }
+.sap-app .sap-std-units { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; }
+
+/* The standards page. */
+.sap-app .sap-std-headacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.sap-app .sap-std-railfoot { display: grid; gap: 6px; padding: 10px 4px 0; border-top: 1px dashed #D5DEEA; margin-top: 8px; justify-items: start; }
+.sap-app .sap-std-rules { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 0 4px; font-size: 13px; }
+.sap-app .sap-std-rules label > span { color: var(--muted); font-size: 12px; margin-inline-end: 6px; }
+.sap-app .sap-std-unit input { width: 110px; }
+.sap-app .sap-std-match { flex: 1 1 280px; display: flex; align-items: center; }
+.sap-app .sap-std-match input { flex: 1; min-width: 0; }
+.sap-app .sap-std-part { margin-top: 18px; padding-inline-start: 14px; border-inline-start: 3px solid var(--tide); }
+.sap-app .sap-std-part.is-row { border-color: var(--deep); }
+.sap-app .sap-std-part.is-post { border-color: var(--kelp); }
+.sap-app .sap-std-part h3 { margin: 0 0 8px; font-size: 14px; color: var(--deep); }
+.sap-app .sap-std-part h3 small { font-weight: 400; color: var(--muted); font-size: 12px; margin-inline-start: 6px; }
+.sap-app .sap-std-steps { margin: 0 0 8px; padding-inline-start: 20px; display: grid; gap: 4px; }
+.sap-app .sap-std-step { padding: 2px 0; }
+.sap-app .sap-std-step::marker { color: var(--muted); font-size: 12px; }
+.sap-app .sap-std-step { display: list-item; }
+.sap-app .sap-std-step > * { vertical-align: middle; }
+.sap-app .sap-std-step > input[type=text] { width: min(520px, 100%); border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 7px; font: inherit; font-size: 13.5px; color: var(--deep); }
+.sap-app .sap-std-step > input[type=text]:hover, .sap-app .sap-std-step > input[type=text]:focus { border-color: #D5DEEA; background: #fff; }
+.sap-app .sap-std-step.is-opt > input[type=text] { color: var(--muted); font-style: italic; }
+.sap-app .sap-std-step.is-wait > input[type=text] { background: #FFF4DB; }
+.sap-app .sap-std-flag { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: #334155; margin-inline: 4px; }
+.sap-app .sap-std-flag.is-w { color: #7A4E0A; }
+.sap-app .sap-std-step select { font-size: 12px; padding: 2px 6px; max-width: 150px; }
+.sap-app .sap-std-preview { margin-top: 22px; }
+.sap-app .sap-std-preview h3 { font-size: 14px; color: var(--deep); margin: 0 0 4px; }
+.sap-app .sap-std-preview h3 small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.sap-app .sap-pb-std select { max-width: 150px; font-size: 12px; }
+@media (max-width: 700px) {
+	.sap-app .sap-std-pick, .sap-app .sap-std-units { grid-template-columns: minmax(0, 1fr); }
+	.sap-app .sap-wg-head { flex-direction: column; align-items: flex-start; }
+	.sap-app .sap-wg-table .sap-wg-name { min-width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { .sap-app .sap-wg-bar i, .sap-app .sap-wg-cell { transition: none; } }
