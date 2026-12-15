@@ -30,6 +30,40 @@ $pr = sap_charter_progress( $project );
 			<small><?php echo esc_html( sprintf( '%s از %s کار', sap_num( $s['done'] ), sap_num( $s['n'] ) ) . ( $s['late'] ? ' · ' . sap_num( $s['late'] ) . ' عقب‌افتاده' : '' ) ); ?></small>
 		</div>
 	<?php endforeach; ?>
+	<?php if ( $pr['phases'] || $pr['months'] ) : ?>
+		<div class="sap-cl">
+			<h3>چک‌لیست قرارداد</h3>
+			<?php
+			$rows = array();
+			foreach ( $pr['phases'] as $ph ) {
+				$rows[] = array( 'name' => $ph['phase'], 'sub' => $ph['service'] ) + $ph;
+			}
+			foreach ( $pr['months'] as $m ) {
+				$rows[] = array( 'name' => 'ماه ' . sap_fa( $m['month'] ) . ' · کار ماهانه', 'sub' => $m['month'] === $pr['month_now'] ? 'ماه جاری' : '' ) + $m;
+			}
+			foreach ( $rows as $r ) :
+				$state = 100 === (int) $r['pct'] ? 'is-done' : ( $r['late'] ? 'is-late' : ( $r['done'] ? 'is-run' : '' ) );
+				?>
+				<details class="sap-cl-row <?php echo esc_attr( $state ); ?>">
+					<summary>
+						<span class="sap-cl-name"><?php echo esc_html( $r['name'] ); ?><?php if ( $r['sub'] ) : ?> <small><?php echo esc_html( $r['sub'] ); ?></small><?php endif; ?></span>
+						<i style="--p:<?php echo esc_attr( $r['pct'] ); ?>%"></i>
+						<b><?php echo esc_html( sap_num( $r['done'] ) . '/' . sap_num( $r['n'] ) ); ?></b>
+					</summary>
+					<?php if ( $r['open'] ) : ?>
+						<ul>
+							<?php foreach ( $r['open'] as $o ) : ?>
+								<li<?php echo $o['late'] ? ' class="is-bad"' : ''; ?>><?php echo esc_html( $o['t'] ); ?><?php if ( $o['due'] ) : ?> <small><?php echo esc_html( sap_jdate( $o['due'], 'day' ) ); ?></small><?php endif; ?></li>
+							<?php endforeach; ?>
+							<?php if ( $r['more'] ) : ?><li class="sap-muted"><?php echo esc_html( sap_num( $r['more'] ) . ' کار دیگر' ); ?></li><?php endif; ?>
+						</ul>
+					<?php else : ?>
+						<p class="sap-small sap-muted">همه کارهای این بخش انجام شده.</p>
+					<?php endif; ?>
+				</details>
+			<?php endforeach; ?>
+		</div>
+	<?php endif; ?>
 	<?php foreach ( $pr['risk'] as $r ) : ?><p class="sap-alert is-warn sap-small"><?php echo esc_html( $r ); ?></p><?php endforeach; ?>
 	<?php $owe = array_filter( $pr['client'], function ( $x ) { return ! $x['done']; } ); ?>
 	<?php if ( $owe ) : ?>

@@ -88,10 +88,12 @@ $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 								<legend><label class="sap-check"><input type="checkbox" data-sap-cphase-all> <?php echo esc_html( $ph['name'] ); ?></label></legend>
 								<ul>
 									<?php foreach ( $ph['items'] as $it ) : ?>
+										<?php $it += array( 'rep' => '' ); ?>
 										<li class="<?php echo '' !== $it['unit'] ? 'is-counted' : ''; ?>">
 											<label class="sap-check"><input type="checkbox" data-sap-citem="<?php echo esc_attr( $it['id'] ); ?>" <?php checked( ! in_array( $it['id'], (array) $ps['off'], true ) ); ?>> <span><?php echo esc_html( $it['t'] ); ?></span></label>
 											<span class="sap-svc-role"><?php echo esc_html( $it['role'] ); ?></span>
-											<?php if ( '' !== $it['unit'] ) : ?><label class="sap-svc-qty"><span class="screen-reader-text">تعداد</span><input type="number" min="0" data-sap-cqty="<?php echo esc_attr( $it['id'] ); ?>" value="<?php echo esc_attr( (int) ( $ps['qty'][ $it['id'] ] ?? 0 ) ?: '' ); ?>" placeholder="تعداد"><em><?php echo esc_html( $it['unit'] ); ?></em></label><?php endif; ?>
+											<?php if ( '' !== $it['rep'] ) : ?><span class="sap-chip is-monthly"><?php echo esc_html( sap_service_rep_label( $it['rep'] ) ); ?></span><?php endif; ?>
+											<?php if ( '' !== $it['unit'] ) : ?><label class="sap-svc-qty"><span class="screen-reader-text">تعداد</span><input type="number" min="0" data-sap-cqty="<?php echo esc_attr( $it['id'] ); ?>" value="<?php echo esc_attr( (int) ( $ps['qty'][ $it['id'] ] ?? 0 ) ?: '' ); ?>" placeholder="<?php echo esc_attr( '' !== $it['rep'] ? 'در ماه' : 'تعداد' ); ?>"><em><?php echo esc_html( $it['unit'] . ( '' !== $it['rep'] ? '/ماه' : '' ) ); ?></em></label><?php endif; ?>
 										</li>
 									<?php endforeach; ?>
 								</ul>
@@ -201,7 +203,7 @@ $missing  = $scope ? count( sap_charter_missing_qty( $c ) ) : 0;
 							<li class="<?php echo empty( $t['on'] ) ? 'is-off' : ''; ?><?php echo isset( $made[ $t['id'] ] ) ? ' is-made' : ''; ?>" data-sap-ptask="<?php echo esc_attr( $t['id'] ); ?>">
 								<label class="sap-check"><input type="checkbox" data-sap-ptask-on <?php checked( ! empty( $t['on'] ) ); ?> <?php disabled( isset( $made[ $t['id'] ] ) ); ?>></label>
 								<div>
-									<b><?php echo esc_html( 'کارفرما' === $t['role'] ? 'دریافت از کارفرما: ' . $t['title'] : $t['title'] ); ?></b>
+									<b><?php echo esc_html( 'کارفرما' === $t['role'] ? 'دریافت از کارفرما: ' . $t['title'] : $t['title'] ); ?></b><?php if ( ! empty( $t['month'] ) ) : ?> <span class="sap-chip is-monthly">ماهانه</span><?php endif; ?>
 									<small class="sap-muted"><?php echo esc_html( $t['service'] . ' · ' . $t['phase'] . ' · ' . $t['role'] . ( ( $who = ! empty( $c['team'][ $t['role'] ] ) ? sap_user_name( $c['team'][ $t['role'] ] ) : '' ) ? ' (' . $who . ')' : '' ) . ' · ' . sap_num( $t['hours'], 1 ) . ' ساعت' . ( $t['checklist'] ? ' · چک‌لیست ' . sap_num( count( $t['checklist'] ) ) . ' مورد' : '' ) ); ?></small>
 									<?php if ( $t['checklist'] ) : ?><details><summary>چک‌لیست</summary><ul class="sap-planner-check"><?php foreach ( $t['checklist'] as $ci ) : ?><li><?php echo esc_html( $ci ); ?></li><?php endforeach; ?></ul></details><?php endif; ?>
 								</div>

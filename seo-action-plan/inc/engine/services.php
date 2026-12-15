@@ -23,6 +23,25 @@ function sap_service_roles() {
 }
 
 /**
+ * Repeat of an item: '' once, 'm' every month (in its last week), 'ms' every month
+ * (in its first week). Counted monthly work is spread over the weeks of each month.
+ */
+function sap_service_rep( $v ) {
+	$v = trim( (string) $v );
+	if ( in_array( $v, array( 'm', 'ms' ), true ) ) {
+		return $v;
+	}
+	if ( preg_match( '/ماه|month/iu', $v ) ) {
+		return preg_match( '/اول|ابتدا|start/iu', $v ) ? 'ms' : 'm';
+	}
+	return '';
+}
+
+function sap_service_rep_label( $rep ) {
+	return array( 'm' => 'ماهانه', 'ms' => 'ماهانه (اول ماه)' )[ $rep ] ?? '';
+}
+
+/**
  * All services: id => {id, name, desc, phases: [{name, items: [{id, t, role, notes, src, unit, min}]}], at}.
  */
 function sap_services() {
@@ -45,7 +64,7 @@ function sap_service_items( $service ) {
 	$out = array();
 	foreach ( (array) ( $service['phases'] ?? array() ) as $pi => $ph ) {
 		foreach ( (array) $ph['items'] as $it ) {
-			$out[ $it['id'] ] = $it + array( 'phase' => $ph['name'], 'pi' => $pi );
+			$out[ $it['id'] ] = $it + array( 'rep' => '', 'phase' => $ph['name'], 'pi' => $pi );
 		}
 	}
 	return $out;
@@ -167,7 +186,7 @@ function sap_xlsx_rows( $path, $want = '' ) {
  * @return array phases
  */
 function sap_service_parse_rows( $rows ) {
-	$col = array( 't' => 0, 'role' => 1, 'notes' => 3, 'src' => 4, 'unit' => null, 'min' => null );
+	$col = array( 't' => 0, 'role' => 1, 'notes' => 3, 'src' => 4, 'unit' => null, 'min' => null, 'rep' => null );
 	foreach ( array_slice( $rows, 0, 5 ) as $r ) {
 		foreach ( $r as $i => $h ) {
 			$h = trim( (string) $h );
@@ -183,6 +202,8 @@ function sap_service_parse_rows( $rows ) {
 				$col['unit'] = $i; // Sokan's own layout: unit and minutes are given, not guessed.
 			} elseif ( false !== mb_strpos( $h, 'دقیقه' ) ) {
 				$col['min'] = $i;
+			} elseif ( 'تکرار' === $h ) {
+				$col['rep'] = $i;
 			}
 		}
 	}
@@ -214,10 +235,11 @@ function sap_service_parse_rows( $rows ) {
 			'id'    => 'i' . substr( md5( $t . '|' . ( ++$n ) ), 0, 8 ),
 			't'     => mb_substr( $t, 0, 250 ),
 			'role'  => in_array( $role, sap_service_roles(), true ) ? $role : ( '' !== $role ? mb_substr( $role, 0, 30 ) : 'مدیر پروژه' ),
-			'notes' => mb_substr( trim( (string) ( $r[ $col['notes'] ] ?? '' ) ), 0, 1000 ),
+			'notes' => mb_substr( trim( (string) ( $r[ $col['notes'] ] ?? '' ) ), 0, 2000 ),
 			'src'   => esc_url_raw( trim( (string) ( $r[ $col['src'] ] ?? '' ) ) ),
 			'unit'  => mb_substr( $unit, 0, 20 ),
 			'min'   => $min > 0 ? max( 5, min( 6000, $min ) ) : ( $unit ? sap_service_unit_minutes( $unit ) : 60 ),
+			'rep'   => null !== $col['rep'] ? sap_service_rep( $r[ $col['rep'] ] ?? '' ) : '',
 		);
 	}
 	return array_values( array_filter( $phases, function ( $p ) {
@@ -277,8 +299,11 @@ function sap_service_item_set( $sid, $iid, $fields ) {
 			if ( isset( $fields['min'] ) ) {
 				$it['min'] = max( 5, min( 6000, (int) $fields['min'] ) );
 			}
+			if ( isset( $fields['rep'] ) ) {
+				$it['rep'] = sap_service_rep( $fields['rep'] );
+			}
 			if ( isset( $fields['notes'] ) ) {
-				$it['notes'] = mb_substr( trim( sanitize_textarea_field( (string) $fields['notes'] ) ), 0, 1000 );
+				$it['notes'] = mb_substr( trim( sanitize_textarea_field( (string) $fields['notes'] ) ), 0, 2000 );
 			}
 			if ( isset( $fields['t'] ) && '' !== trim( (string) $fields['t'] ) ) {
 				$it['t'] = mb_substr( sanitize_text_field( (string) $fields['t'] ), 0, 250 );
@@ -337,7 +362,7 @@ function sap_service_edit( $sid, $op, $a ) {
 				return new WP_Error( 'sap_service', 'عنوان آیتم را بنویسید.' );
 			}
 			$unit = sap_service_guess_unit( $t );
-			$ph[ $pi ]['items'][] = array( 'id' => 'i' . substr( md5( $t . microtime() ), 0, 8 ), 't' => $t, 'role' => $txt( 'role', 30 ) ?: 'مدیر پروژه', 'notes' => '', 'src' => '', 'unit' => $unit, 'min' => $unit ? sap_service_unit_minutes( $unit ) : 60 );
+			$ph[ $pi ]['items'][] = array( 'id' => 'i' . substr( md5( $t . microtime() ), 0, 8 ), 't' => $t, 'role' => $txt( 'role', 30 ) ?: 'مدیر پروژه', 'notes' => '', 'src' => '', 'unit' => $unit, 'min' => $unit ? sap_service_unit_minutes( $unit ) : 60, 'rep' => sap_service_rep( $a['rep'] ?? '' ) );
 			break;
 		case 'item_move':
 			foreach ( $ph as $k => &$p ) {
@@ -429,16 +454,16 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 	if ( is_wp_error( $tid ) ) {
 		return $tid;
 	}
-	$values = array( array( 'عنوان تسک ها', 'مسئول', 'ددلاین', 'توضیحات', 'منابع', 'وضعیت', 'واحد', 'دقیقه برای هر واحد' ) );
-	$fmt    = sap_gs_reset( $tid, array( 0 => 380, 1 => 110, 2 => 90, 3 => 380, 4 => 220, 5 => 70, 6 => 80, 7 => 110 ) );
-	$fmt[]  = sap_gs_fmt( $tid, 0, 1, 0, 8, '#0E2A47', '#FFFFFF', true );
+	$values = array( array( 'عنوان تسک ها', 'مسئول', 'ددلاین', 'توضیحات', 'منابع', 'وضعیت', 'واحد', 'دقیقه برای هر واحد', 'تکرار' ) );
+	$fmt    = sap_gs_reset( $tid, array( 0 => 380, 1 => 110, 2 => 90, 3 => 380, 4 => 220, 5 => 70, 6 => 80, 7 => 110, 8 => 120 ) );
+	$fmt[]  = sap_gs_fmt( $tid, 0, 1, 0, 9, '#0E2A47', '#FFFFFF', true );
 	$roles  = array();
 	foreach ( $svc['phases'] as $ph ) {
 		$r        = count( $values );
 		$values[] = array( $ph['name'], '', '', sap_num( count( $ph['items'] ) ) . ' تسک', '', '' );
-		$fmt[]    = sap_gs_fmt( $tid, $r, $r + 1, 0, 8, '#E8EEF8', '#0E2A47', true );
+		$fmt[]    = sap_gs_fmt( $tid, $r, $r + 1, 0, 9, '#E8EEF8', '#0E2A47', true );
 		foreach ( $ph['items'] as $it ) {
-			$values[] = array( $it['t'], $it['role'], '', $it['notes'], $it['src'], false, $it['unit'], (int) $it['min'] );
+			$values[] = array( $it['t'], $it['role'], '', $it['notes'], $it['src'], false, $it['unit'], (int) $it['min'], sap_service_rep_label( $it['rep'] ?? '' ) );
 			$roles[]  = count( $values ) - 1;
 		}
 	}
@@ -447,7 +472,7 @@ function sap_service_sheet_write( $sid, $existing = '' ) {
 		return $res;
 	}
 	$n     = count( $values );
-	$fmt[] = sap_gs_clip( $tid, 1, $n, 0, 8 );
+	$fmt[] = sap_gs_clip( $tid, 1, $n, 0, 9 );
 	foreach ( $roles as $r ) {
 		$fmt[] = array( 'setDataValidation' => array( 'range' => array( 'sheetId' => $tid, 'startRowIndex' => $r, 'endRowIndex' => $r + 1, 'startColumnIndex' => 5, 'endColumnIndex' => 6 ), 'rule' => array( 'condition' => array( 'type' => 'BOOLEAN' ) ) ) );
 	}

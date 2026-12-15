@@ -30,6 +30,8 @@ $sum      = function ( $sv ) {
 	}
 	return array( 'n' => count( $items ), 'counted' => count( array_filter( $items, function ( $i ) {
 		return '' !== $i['unit'];
+	} ) ), 'monthly' => count( array_filter( $items, function ( $i ) {
+		return '' !== $i['rep'];
 	} ) ), 'hours' => round( $min / 60 ) );
 };
 ?>
@@ -81,6 +83,7 @@ $sum      = function ( $sv ) {
 						<div><dt>مرحله</dt><dd><?php echo esc_html( sap_num( count( $cur['phases'] ) ) ); ?></dd></div>
 						<div><dt>آیتم</dt><dd><?php echo esc_html( sap_num( $st['n'] ) ); ?></dd></div>
 						<div><dt>شمارشی</dt><dd><?php echo esc_html( sap_num( $st['counted'] ) ); ?></dd></div>
+						<div><dt>ماهانه</dt><dd><?php echo esc_html( sap_num( $st['monthly'] ) ); ?></dd></div>
 						<div><dt>ساعت پایه</dt><dd><?php echo esc_html( sap_num( $st['hours'] ) ); ?></dd></div>
 					</dl>
 				</header>
@@ -122,14 +125,15 @@ $sum      = function ( $sv ) {
 							<div class="sap-pb-stage-body">
 								<ul class="sap-pb-items">
 									<?php foreach ( $ph['items'] as $it ) : ?>
-										<li class="sap-pb-item<?php echo '' !== $it['unit'] ? ' is-counted' : ''; ?>" data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
+										<li class="sap-pb-item<?php echo '' !== $it['unit'] ? ' is-counted' : ''; ?><?php echo '' !== $it['rep'] ? ' is-monthly' : ''; ?>" data-sap-svc-item="<?php echo esc_attr( $it['id'] ); ?>">
 											<div class="sap-pb-item-main">
 												<input type="text" class="sap-pb-item-t" data-f="t" value="<?php echo esc_attr( $it['t'] ); ?>" aria-label="عنوان آیتم">
-												<input type="text" class="sap-pb-item-n" data-f="notes" value="<?php echo esc_attr( $it['notes'] ); ?>" placeholder="توضیح (اختیاری)" aria-label="توضیح آیتم">
+												<textarea class="sap-pb-item-n" data-f="notes" rows="1" placeholder="توضیح (اختیاری) — هر خط که با «-» شروع شود، یک ردیف چک‌لیست تسک می‌شود" aria-label="توضیح آیتم"><?php echo esc_textarea( $it['notes'] ); ?></textarea>
 											</div>
 											<div class="sap-pb-item-meta">
 												<label class="sap-pb-role"><span class="screen-reader-text">نقش</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-unit" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی = یک‌بار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—"></label>
+												<label class="sap-pb-rep" title="کار تکرارشونده: هر ماه قرارداد یک بار ساخته می‌شود (کار شمارشی در هفته‌های همان ماه پخش می‌شود)"><span class="screen-reader-text">تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه · اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-min" title="دقیقه برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>
 												<span class="sap-pb-tools">
 													<button type="button" class="sap-icon-btn" data-sap-item-move="up" title="بالاتر">↑</button>

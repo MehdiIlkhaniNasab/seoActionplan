@@ -4295,7 +4295,12 @@
 			}
 			var row = ev.target.closest('[data-sap-svc-item]');
 			if (row && ev.target.matches('[data-f="unit"]')) { row.classList.toggle('is-counted', !!ev.target.value.trim()); }
+			if (row && ev.target.matches('[data-f="rep"]')) { row.classList.toggle('is-monthly', !!ev.target.value); }
 		});
+		// Item notes grow with their lines (a line starting with «-» is a checklist row).
+		var grow = function (ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+		document.querySelectorAll('textarea.sap-pb-item-n').forEach(grow);
+		document.addEventListener('input', function (ev) { if (ev.target.matches('textarea.sap-pb-item-n')) { grow(ev.target); } });
 		document.addEventListener('submit', function (ev) {
 			var add = ev.target.closest('[data-sap-item-add], [data-sap-phase-add]');
 			if (!add) { return; }

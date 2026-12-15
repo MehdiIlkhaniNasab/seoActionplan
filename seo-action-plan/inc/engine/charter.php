@@ -171,6 +171,8 @@ function sap_charter_scope( $c ) {
 			}
 			$fixed = preg_match( '/(\d+)/u', sap_quality_num( $it['t'] ), $m ) ? (int) $m[1] : 0;
 			$qty   = '' !== $it['unit'] ? ( (int) ( $s['qty'][ $iid ] ?? 0 ) ?: $fixed ) : 0;
+			$rep   = (string) ( $it['rep'] ?? '' );
+			$once  = round( ( $qty ? $qty * $it['min'] : $it['min'] ) / 60, 2 ); // One month of it when monthly.
 			$out[] = array(
 				'key'     => $s['sid'] . ':' . $iid,
 				'sid'     => $s['sid'],
@@ -184,13 +186,16 @@ function sap_charter_scope( $c ) {
 				'unit'    => $it['unit'],
 				'qty'     => $qty,
 				'min'     => (int) $it['min'],
-				'hours'   => round( ( $qty ? $qty * $it['min'] : $it['min'] ) / 60, 2 ),
+				'rep'     => $rep,
+				'once'    => $once,
+				'hours'   => $rep ? round( $once * max( 1, (int) $c['months'] ), 2 ) : $once,
 			);
 		}
 	}
 	foreach ( $c['extras'] as $i => $x ) {
 		$min   = $x['unit'] ? sap_service_unit_minutes( $x['unit'] ) : 120;
-		$out[] = array( 'key' => 'x:' . $i, 'sid' => 'x', 'service' => 'خارج از چک‌لیست', 'phase' => 'تعهدات دیگر', 'pi' => 99, 't' => $x['t'], 'role' => $x['role'], 'notes' => '', 'src' => '', 'unit' => $x['unit'], 'qty' => $x['qty'], 'min' => $min, 'hours' => round( ( $x['qty'] ? $x['qty'] * $min : $min ) / 60, 2 ) );
+		$h     = round( ( $x['qty'] ? $x['qty'] * $min : $min ) / 60, 2 );
+		$out[] = array( 'key' => 'x:' . $i, 'sid' => 'x', 'service' => 'خارج از چک‌لیست', 'phase' => 'تعهدات دیگر', 'pi' => 99, 't' => $x['t'], 'role' => $x['role'], 'notes' => '', 'src' => '', 'unit' => $x['unit'], 'qty' => $x['qty'], 'min' => $min, 'rep' => '', 'once' => $h, 'hours' => $h );
 	}
 	return $out;
 }
@@ -229,7 +234,7 @@ function sap_charter_questions( $project ) {
 		return $out;
 	}
 	$scope = array_map( function ( $x ) {
-		return array( 'id' => $x['key'], 'service' => $x['service'], 'phase' => $x['phase'], 'task' => $x['t'], 'role' => $x['role'], 'unit' => $x['unit'], 'count' => $x['qty'] );
+		return array( 'id' => $x['key'], 'service' => $x['service'], 'phase' => $x['phase'], 'task' => $x['t'], 'role' => $x['role'], 'unit' => $x['unit'], 'count' => $x['qty'], 'monthly' => '' !== $x['rep'] );
 	}, sap_charter_scope( $c ) );
 	$str    = array( 'type' => 'string' );
 	$schema = sap_ai_obj( array(
@@ -253,7 +258,7 @@ function sap_charter_questions( $project ) {
 		'scope'        => array_slice( $scope, 0, 400 ),
 		'answered'     => $c['qa'],
 	), JSON_UNESCAPED_UNICODE );
-	$task = "شناسنامه پروژه و همه آیتم‌های خدمات در scope است. سؤال‌هایی را بپرس که بدون جوابشان برنامه دقیق و عددی ساخته نمی‌شود:\n- برای هر آیتم با unit و count = 0 حتماً تعداد را بپرس (id سؤال = «qty:» + id آیتم، kind = number). اگر چند آیتم هم‌واحد یک چیزند (مثلاً آپلود و بهینه‌سازی همان محصولات)، یک سؤال برای همه بپرس و id اولی را بگذار.\n- هر ابهامی که زمان‌بندی، ترتیب یا حجم کار را عوض می‌کند (منبع اطلاعات محصولات، آماده بودن محتوا از طرف کارفرما، تعداد دسته‌ها، اولویت‌ها، تاریخ‌های قطعی). kind = text.\n- چیزی را که در answered جواب داده شده دوباره نپرس. حداکثر ۱۲ سؤال، کوتاه، با why یک‌جمله‌ای.";
+	$task = "شناسنامه پروژه و همه آیتم‌های خدمات در scope است. سؤال‌هایی را بپرس که بدون جوابشان برنامه دقیق و عددی ساخته نمی‌شود:\n- برای هر آیتم با unit و count = 0 حتماً تعداد را بپرس (id سؤال = «qty:» + id آیتم، kind = number). برای آیتم‌های monthly = true تعداد «در هر ماه» را بپرس (مثلاً «ماهی چند مقاله؟»). اگر چند آیتم هم‌واحد یک چیزند (مثلاً آپلود و بهینه‌سازی همان محصولات)، یک سؤال برای همه بپرس و id اولی را بگذار.\n- هر ابهامی که زمان‌بندی، ترتیب یا حجم کار را عوض می‌کند (منبع اطلاعات محصولات، آماده بودن محتوا از طرف کارفرما، تعداد دسته‌ها، اولویت‌ها، تاریخ‌های قطعی). kind = text.\n- چیزی را که در answered جواب داده شده دوباره نپرس. حداکثر ۱۲ سؤال، کوتاه، با why یک‌جمله‌ای.";
 	$r = sap_ai_request( $system, $task . "\n\n" . $input, $schema, array( 'purpose' => 'plan', 'max_tokens' => 3000, 'effort' => 'medium' ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
@@ -304,6 +309,9 @@ function sap_charter_answer( $project, $answers ) {
 function sap_charter_phases( $c ) {
 	$groups = array();
 	foreach ( sap_charter_scope( $c ) as $x ) {
+		if ( '' !== $x['rep'] ) {
+			continue; // Monthly work is laid out month by month, not as a phase.
+		}
 		$k = $x['sid'] . '|' . $x['pi'];
 		if ( ! isset( $groups[ $k ] ) ) {
 			$groups[ $k ] = array( 'key' => $k, 'service' => $x['service'], 'phase' => $x['phase'], 'pi' => $x['pi'], 'items' => array(), 'hours' => 0 );
@@ -350,7 +358,7 @@ function sap_charter_phases( $c ) {
 function sap_charter_plan_step( $project, $step ) {
 	$c      = sap_charter( $project );
 	$phases = sap_charter_phases( $c );
-	if ( ! $phases ) {
+	if ( ! sap_charter_scope( $c ) ) {
 		return new WP_Error( 'sap_charter', 'شناسنامه هنوز آیتمی ندارد.' );
 	}
 	$miss = sap_charter_missing_qty( $c );
@@ -366,6 +374,12 @@ function sap_charter_plan_step( $project, $step ) {
 		$cap       = max( 1, sap_charter_capacity( $c ) ) * $weeks;
 		if ( $hours > $cap ) {
 			$c['plan']['warnings'][] = sprintf( 'کل کار حدود %s ساعت است ولی ظرفیت تیم در %s هفته حدود %s ساعت است؛ یا نفر اضافه شود، یا مدت بیشتر شود، یا بخشی از کار خارج شود.', sap_num( round( $hours ) ), sap_num( $weeks ), sap_num( $cap ) );
+		}
+		// Monthly work: laid out by rule (no AI), one task per month or per week of the month.
+		$c['plan']['tasks'] = sap_charter_monthly_tasks( $c );
+		if ( ! $phases ) {
+			sap_charter_put( $project['id'], $c );
+			return array( 'done' => true, 'step' => 1, 'of' => 1, 'msg' => 'برنامه ماهانه آماده است.' );
 		}
 	}
 	$g = $phases[ (int) $step ] ?? null;
@@ -436,7 +450,8 @@ function sap_charter_plan_step( $project, $step ) {
 	// Nothing left behind: an item the AI skipped becomes its own task.
 	foreach ( $known as $k => $x ) {
 		if ( ! isset( $used[ $k ] ) ) {
-			$c['plan']['tasks'][] = array( 'id' => 't' . substr( md5( $k ), 0, 10 ), 'service' => $g['service'], 'sid' => $x['sid'], 'phase' => $g['phase'], 'title' => $x['t'] . ( $x['qty'] ? ' (' . sap_num( $x['qty'] ) . ' ' . $x['unit'] . ')' : '' ), 'items' => array( $k ), 'checklist' => array(), 'notes' => $x['notes'], 'role' => $x['role'], 'hours' => max( 0.25, $x['hours'] ), 'week' => $g['from'], 'on' => true );
+			list( $note, $check ) = sap_charter_split_notes( $x['notes'] );
+			$c['plan']['tasks'][] = array( 'id' => 't' . substr( md5( $k ), 0, 10 ), 'service' => $g['service'], 'sid' => $x['sid'], 'phase' => $g['phase'], 'title' => $x['t'] . ( $x['qty'] ? ' (' . sap_num( $x['qty'] ) . ' ' . $x['unit'] . ')' : '' ), 'items' => array( $k ), 'checklist' => $check, 'notes' => $note, 'role' => $x['role'], 'hours' => max( 0.25, $x['hours'] ), 'week' => $g['from'], 'on' => true );
 		}
 	}
 	foreach ( (array) $r['warnings'] as $w ) {
@@ -449,6 +464,94 @@ function sap_charter_plan_step( $project, $step ) {
 	}
 	sap_charter_put( $project['id'], $c );
 	return array( 'done' => (int) $step + 1 >= count( $phases ), 'step' => (int) $step + 1, 'of' => count( $phases ), 'msg' => $g['phase'] . ' آماده شد.' );
+}
+
+/**
+ * Item notes → [text, checklist]: lines starting with «-», «•» or «*» are checklist rows.
+ */
+function sap_charter_split_notes( $notes ) {
+	$text  = array();
+	$check = array();
+	foreach ( preg_split( '/\R/u', (string) $notes ) as $line ) {
+		$line = trim( $line );
+		if ( preg_match( '/^[-•*▪]\s*(.+)$/u', $line, $m ) ) {
+			$check[] = mb_substr( trim( $m[1] ), 0, 240 );
+		} elseif ( '' !== $line ) {
+			$text[] = $line;
+		}
+	}
+	return array( implode( "\n", $text ), array_slice( $check, 0, 40 ) );
+}
+
+/**
+ * Weeks (of the contract) whose first day falls in month n of the contract.
+ *
+ * @return int[]
+ */
+function sap_charter_month_weeks( $c, $n ) {
+	$from  = strtotime( $c['start'] . ' +' . ( $n - 1 ) . ' months' );
+	$to    = min( strtotime( $c['start'] . ' +' . $n . ' months -1 day' ), strtotime( sap_charter_end( $c ) ) );
+	$total = sap_charter_weeks( $c );
+	$out   = array();
+	for ( $w = 1; $w <= $total; $w++ ) {
+		$d = strtotime( $c['start'] . ' +' . ( 7 * ( $w - 1 ) ) . ' days' );
+		if ( $d >= $from && $d <= $to ) {
+			$out[] = $w;
+		}
+	}
+	if ( ! $out ) {
+		$out[] = max( 1, min( $total, (int) floor( ( $from - strtotime( $c['start'] ) ) / WEEK_IN_SECONDS ) + 1 ) );
+	}
+	return $out;
+}
+
+/**
+ * The monthly items of the charter as plan tasks, every month of the contract:
+ * a counted one is spread over the month's weeks (8 articles → 2 a week), any
+ * other is one task in the month's last week (or its first, for «اول ماه»).
+ *
+ * @return array[] Plan tasks (with 'month').
+ */
+function sap_charter_monthly_tasks( $c ) {
+	$out    = array();
+	$months = max( 1, (int) $c['months'] );
+	foreach ( sap_charter_scope( $c ) as $x ) {
+		if ( '' === $x['rep'] ) {
+			continue;
+		}
+		list( $note, $check ) = sap_charter_split_notes( $x['notes'] );
+		for ( $m = 1; $m <= $months; $m++ ) {
+			$weeks = sap_charter_month_weeks( $c, $m );
+			$parts = array();
+			if ( $x['qty'] > 0 ) {
+				$k = min( count( $weeks ), $x['qty'] );
+				for ( $i = 0; $i < $k; $i++ ) {
+					$parts[] = array( 'n' => intdiv( $x['qty'], $k ) + ( $i < $x['qty'] % $k ? 1 : 0 ), 'week' => $weeks[ (int) floor( $i * count( $weeks ) / $k ) ] );
+				}
+			} else {
+				$parts[] = array( 'n' => 0, 'week' => 'ms' === $x['rep'] ? $weeks[0] : end( $weeks ) );
+			}
+			foreach ( $parts as $i => $p ) {
+				$label = $p['n'] ? sap_num( $p['n'] ) . ' ' . $x['unit'] . ' · ' : '';
+				$out[] = array(
+					'id'        => 't' . substr( md5( $x['key'] . '|m' . $m . '|' . $i ), 0, 10 ),
+					'service'   => $x['service'],
+					'sid'       => $x['sid'],
+					'phase'     => $x['phase'],
+					'title'     => mb_substr( $x['t'] . ' (' . $label . 'ماه ' . sap_fa( $m ) . ')', 0, 240 ),
+					'items'     => array( $x['key'] ),
+					'checklist' => $check,
+					'notes'     => $note,
+					'role'      => $x['role'],
+					'hours'     => max( 0.25, round( ( $p['n'] ? $p['n'] * $x['min'] : $x['min'] ) / 60, 2 ) ),
+					'week'      => (int) $p['week'],
+					'month'     => $m,
+					'on'        => true,
+				);
+			}
+		}
+	}
+	return $out;
 }
 
 /**
@@ -579,6 +682,9 @@ function sap_charter_progress( $project ) {
 		$plan[ $pt['id'] ] = $pt;
 	}
 	$client = array();
+	$phases = array();
+	$months = array();
+	$today  = current_time( 'Y-m-d' );
 	foreach ( $map as $pidk => $tid ) {
 		$t = $tasks[ $tid ] ?? null;
 		$p = $plan[ $pidk ] ?? null;
@@ -600,7 +706,45 @@ function sap_charter_progress( $project ) {
 		if ( 'کارفرما' === $p['role'] ) {
 			$client[] = array( 't' => $p['title'], 'due' => $t['due_date'], 'done' => 'done' === $t['status'] );
 		}
+		// The contract checklist: one row per phase (one-off) or per month (monthly work).
+		$done = 'done' === $t['status'];
+		$late = ! $done && $t['due_date'] && $t['due_date'] < $today;
+		if ( ! empty( $p['month'] ) ) {
+			$k = (int) $p['month'];
+			$months[ $k ] = $months[ $k ] ?? array( 'month' => $k, 'n' => 0, 'done' => 0, 'late' => 0, 'from' => $t['due_date'], 'open' => array() );
+			$row = &$months[ $k ];
+		} else {
+			$k = $p['sid'] . '|' . $p['phase'];
+			$phases[ $k ] = $phases[ $k ] ?? array( 'service' => $s, 'phase' => $p['phase'], 'n' => 0, 'done' => 0, 'late' => 0, 'from' => $t['due_date'], 'open' => array() );
+			$row = &$phases[ $k ];
+		}
+		++$row['n'];
+		$row['done'] += $done ? 1 : 0;
+		$row['late'] += $late ? 1 : 0;
+		if ( $t['due_date'] && ( ! $row['from'] || $t['due_date'] < $row['from'] ) ) {
+			$row['from'] = $t['due_date'];
+		}
+		if ( ! $done ) {
+			$row['open'][] = array( 'id' => (int) $t['id'], 't' => $t['title'], 'due' => $t['due_date'], 'late' => $late );
+		}
+		unset( $row );
 	}
+	foreach ( array( &$phases, &$months ) as &$rows ) {
+		foreach ( $rows as &$r ) {
+			$r['pct'] = round( 100 * $r['done'] / max( 1, $r['n'] ) );
+			usort( $r['open'], function ( $a, $b ) {
+				return strcmp( (string) $a['due'], (string) $b['due'] );
+			} );
+			$r['more'] = max( 0, count( $r['open'] ) - 4 );
+			$r['open'] = array_slice( $r['open'], 0, 4 );
+		}
+		unset( $r );
+	}
+	unset( $rows );
+	uasort( $phases, function ( $a, $b ) {
+		return strcmp( (string) $a['from'], (string) $b['from'] );
+	} );
+	ksort( $months );
 	foreach ( $c['client'] as $x ) {
 		$client[] = array( 't' => $x['t'], 'due' => $x['due'], 'done' => false );
 	}
@@ -617,7 +761,13 @@ function sap_charter_progress( $project ) {
 		}
 	}
 	unset( $s );
-	return array( 'services' => array_values( $by ), 'time_pct' => $time, 'risk' => $risk, 'client' => $client, 'end' => sap_charter_end( $c ) );
+	$cur = '' !== (string) $c['start'] ? (int) floor( ( strtotime( $today ) - strtotime( $c['start'] ) ) / ( 30.44 * DAY_IN_SECONDS ) ) + 1 : 0;
+	foreach ( $months as $m ) {
+		if ( $m['month'] < $cur && $m['pct'] < 100 ) {
+			$risk[] = sprintf( 'کار ماهانه ماه %s کامل نشده (%s از %s).', sap_fa( $m['month'] ), sap_num( $m['done'] ), sap_num( $m['n'] ) );
+		}
+	}
+	return array( 'services' => array_values( $by ), 'phases' => array_values( $phases ), 'months' => array_values( $months ), 'month_now' => $cur, 'time_pct' => $time, 'risk' => $risk, 'client' => $client, 'end' => sap_charter_end( $c ) );
 }
 
 add_action( 'rest_api_init', function () {
