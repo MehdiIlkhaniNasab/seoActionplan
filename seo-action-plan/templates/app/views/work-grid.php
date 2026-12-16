@@ -1,10 +1,12 @@
 <?php
 /**
- * A task's checklist. One unit (or none): a plain list to tick. Several units
- * (every product, every article): a grid of units × items with the published
- * link of each. A reviewer sees three picked rows to check and can send any row
- * back with a note. (Checklists from 0.43 may still carry once-steps before and
- * after the grid, and a first sample to approve.)
+ * A task's checklist. One unit (or none): a short list, each line one tap.
+ * Several units (every article, every product): one folding row per unit with
+ * its progress; open it to tick its items, fill its link, or mark it all done
+ * in one tap. Hints stay hidden until asked for. A reviewer sees the picked
+ * rows to check and can send any row back with a note. (Checklists from 0.43
+ * may still carry once-steps before and after the units, and a first sample to
+ * approve.)
  *
  * @package SeoActionPlan
  * @var array $t Task.
@@ -24,47 +26,69 @@ $closed = in_array( $t['status'], array( 'done', 'dropped' ), true );
 $frozen = $closed || 'review' === $t['status'] || ( ! $mine && ! $review );
 $unit   = $w['unit'];
 $single = 1 === count( $w['rows'] );
-$checks = 'review' === $t['status'] && $review && count( $w['rows'] ) > 1 ? array_flip( sap_work_sample_rows( $t ) ) : array();
+$many   = $w['rows'] && ! $single;
+$checks = 'review' === $t['status'] && $review && $many ? array_flip( sap_work_sample_rows( $t ) ) : array();
+$hints  = (bool) array_filter( array_map( 'strval', array_column( (array) $w['steps'], 'h' ) ), 'strlen' );
 
-// One item to tick: a once-step (row -1) or an item of the single unit (row 0).
-$item = function ( $s, $done, $row, $off, $who = null ) use ( $t ) {
+// One line to tick: the whole line is the button.
+$item = function ( $s, $done, $off, $who = null ) {
 	?>
-	<li class="sap-wg-item<?php echo $done ? ' is-done' : ''; ?>" data-row="<?php echo esc_attr( $row ); ?>">
-		<button type="button" class="sap-wg-tick" data-sap-wg="tick" data-step="<?php echo esc_attr( $s['id'] ); ?>" aria-pressed="<?php echo $done ? 'true' : 'false'; ?>" <?php disabled( $off ); ?>><span class="screen-reader-text"><?php echo esc_html( $s['t'] ); ?></span></button>
-		<div>
-			<span><?php echo esc_html( $s['t'] ); ?><?php echo $s['req'] ? '' : ' <em>اختیاری</em>'; ?></span>
-			<?php if ( '' !== (string) ( $s['h'] ?? '' ) ) : ?><small><?php echo esc_html( $s['h'] ); ?></small><?php endif; ?>
+	<li>
+		<button type="button" class="sap-wg-item<?php echo $done ? ' is-done' : ''; ?>" data-sap-wg="tick" data-step="<?php echo esc_attr( $s['id'] ); ?>" aria-pressed="<?php echo $done ? 'true' : 'false'; ?>" <?php disabled( $off ); ?>>
+			<i class="sap-wg-box" aria-hidden="true"></i>
+			<span class="sap-wg-t"><?php echo esc_html( $s['t'] ); ?><?php echo $s['req'] ? '' : ' <em>اختیاری</em>'; ?></span>
+			<?php if ( '' !== (string) ( $s['h'] ?? '' ) ) : ?><small class="sap-wg-h"><?php echo esc_html( $s['h'] ); ?></small><?php endif; ?>
 			<?php if ( $who ) : ?><small class="sap-wg-who"><?php echo esc_html( sap_first_name( sap_user_name( $who['by'] ) ) . ' · ' . sap_jdate( substr( $who['at'], 0, 10 ), 'day' ) ); ?></small><?php endif; ?>
-		</div>
-		<?php if ( ! empty( $s['wait'] ) && ! $done && ! $off && 'waiting' !== $t['status'] ) : ?><button type="button" class="sap-linkbtn" data-sap-wg="wait" data-step="<?php echo esc_attr( $s['id'] ); ?>" title="کار به «در انتظار» می‌رود">منتظرم</button><?php endif; ?>
+		</button>
 	</li>
 	<?php
 };
-$once = function ( $part, $label ) use ( $w, $frozen, $item ) {
+$once = function ( $part, $label ) use ( $w, $frozen, $item, $t ) {
 	$steps = sap_work_steps( $w, $part );
 	if ( ! $steps ) {
 		return;
 	}
 	echo $label ? '<h4 class="sap-wg-sub">' . esc_html( $label ) . '</h4>' : '';
-	echo '<ul class="sap-wg-list">';
+	echo '<ul class="sap-wg-list" data-row="-1">';
 	foreach ( $steps as $s ) {
 		$d = $w['once'][ $s['id'] ] ?? null;
-		$item( $s, (bool) $d, -1, $frozen, $d );
+		$item( $s, (bool) $d, $frozen, $d );
+		if ( ! empty( $s['wait'] ) && ! $d && ! $frozen && 'waiting' !== $t['status'] ) {
+			echo '<li class="sap-wg-wait"><button type="button" class="sap-linkbtn" data-sap-wg="wait" data-step="' . esc_attr( $s['id'] ) . '">منتظر این مرحله‌ام</button></li>';
+		}
 	}
 	echo '</ul>';
 };
-$many = $w['rows'] && ! $single;
+// Tick (or untick) every item of one unit.
+$all = function ( $r ) use ( $cols ) {
+	$full = count( array_intersect( array_column( $cols, 'id' ), (array) $r['c'] ) ) === count( $cols );
+	?>
+	<button type="button" class="sap-btn is-small <?php echo $full ? 'is-ghost' : 'is-soft'; ?>" data-sap-wg="all" data-on="<?php echo $full ? '' : '1'; ?>"><?php echo $full ? 'برداشتن همه تیک‌ها' : 'همه انجام شد'; ?></button>
+	<?php
+};
+$link_field = function ( $r, $label, $off ) use ( $unit ) {
+	if ( $off ) {
+		echo '' !== $r['link'] ? '<a class="sap-wg-url" href="' . esc_url( $r['link'] ) . '" target="_blank" rel="noopener" dir="ltr">' . esc_html( sap_short_url( $r['link'], 48 ) ) . '</a>' : '<span class="sap-muted sap-small">لینک ثبت نشده</span>';
+		return;
+	}
+	echo '<label class="sap-wg-field"><span>لینک ' . esc_html( $unit ) . '</span><input type="url" dir="ltr" value="' . esc_attr( $r['link'] ) . '" placeholder="https://" data-sap-wg="link" aria-label="' . esc_attr( 'لینک ' . $label ) . '"></label>';
+};
+// The unit to open first: the first one still to do.
+$open_at = -1;
+if ( $many && ! $frozen ) {
+	foreach ( $w['rows'] as $ri => $r ) {
+		if ( ! sap_work_row_ok( $w, $r ) && ! sap_work_locked( $w, $ri ) ) {
+			$open_at = $ri;
+			break;
+		}
+	}
+}
 ?>
 <section class="sap-wg<?php echo $st['complete'] ? ' is-complete' : ''; ?>" data-sap-work="<?php echo esc_attr( $t['id'] ); ?>" aria-label="چک‌لیست کار">
 	<header class="sap-wg-head">
 		<h3><?php echo esc_html( $w['name'] ); ?></h3>
-		<span class="sap-wg-score">
-			<?php if ( $many ) : ?>
-				<?php echo esc_html( sap_num( $st['rows_ok'] ) . ' از ' . sap_num( $st['rows'] ) . ' ' . $unit ); ?>
-			<?php else : ?>
-				<?php echo esc_html( sap_num( $st['done'] ) . ' از ' . sap_num( $st['cells'] ) ); ?>
-			<?php endif; ?>
-		</span>
+		<span class="sap-wg-score"><?php echo esc_html( $many ? sap_num( $st['rows_ok'] ) . ' از ' . sap_num( $st['rows'] ) . ' ' . $unit . ' کامل' : sap_num( $st['done'] ) . ' از ' . sap_num( $st['cells'] ) ); ?></span>
+		<?php if ( $hints ) : ?><button type="button" class="sap-linkbtn sap-wg-hints" data-sap-wg-hints aria-pressed="false">توضیحات</button><?php endif; ?>
 	</header>
 	<div class="sap-wg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo esc_attr( $st['pct'] ); ?>"><i style="width:<?php echo esc_attr( $st['pct'] ); ?>%"></i></div>
 
@@ -76,36 +100,29 @@ $many = $w['rows'] && ! $single;
 
 	<?php if ( $single ) : ?>
 		<?php
-		$r   = $w['rows'][0];
-		$off = $frozen;
+		$r    = $w['rows'][0];
 		$back = '' !== (string) $r['back'];
-		if ( $back ) :
-			?>
-			<p class="sap-wg-note">برگشت خورده: <?php echo esc_html( $r['back'] ); ?> <?php if ( ! $frozen ) : ?><button type="button" class="sap-linkbtn" data-sap-wg="fixed" data-row="0">اصلاح شد</button><?php endif; ?></p>
-		<?php endif; ?>
-		<ul class="sap-wg-list">
-			<?php foreach ( $cols as $c ) : ?>
-				<?php $item( $c, in_array( $c['id'], (array) $r['c'], true ), 0, $off ); ?>
-			<?php endforeach; ?>
-		</ul>
-		<?php if ( $w['link'] ) : ?>
-			<div class="sap-wg-linkrow" data-row="0">
-				<span>لینک <?php echo esc_html( $unit ); ?></span>
-				<?php if ( $off ) : ?>
-					<?php echo '' !== $r['link'] ? '<a href="' . esc_url( $r['link'] ) . '" target="_blank" rel="noopener" dir="ltr">' . esc_html( sap_short_url( $r['link'], 48 ) ) . '</a>' : '<span class="sap-muted">ثبت نشده</span>'; ?>
-				<?php else : ?>
-					<input type="url" dir="ltr" value="<?php echo esc_attr( $r['link'] ); ?>" placeholder="https://" data-sap-wg="link" aria-label="<?php echo esc_attr( 'لینک ' . $unit ); ?>">
-				<?php endif; ?>
+		?>
+		<div data-row="0">
+			<?php if ( $back ) : ?>
+				<p class="sap-wg-note">برگشت خورده: <?php echo esc_html( $r['back'] ); ?> <?php if ( ! $frozen ) : ?><button type="button" class="sap-linkbtn" data-sap-wg="fixed">اصلاح شد</button><?php endif; ?></p>
+			<?php endif; ?>
+			<ul class="sap-wg-list">
+				<?php foreach ( $cols as $c ) : ?>
+					<?php $item( $c, in_array( $c['id'], (array) $r['c'], true ), $frozen ); ?>
+				<?php endforeach; ?>
+			</ul>
+			<div class="sap-wg-foot">
+				<?php if ( $w['link'] ) : ?><?php $link_field( $r, $unit, $frozen ); ?><?php endif; ?>
+				<?php if ( ! $frozen ) : ?><?php $all( $r ); ?><?php endif; ?>
+				<?php if ( $review && ! $back && ! $closed && sap_work_row_ok( $w, $r ) ) : ?><button type="button" class="sap-linkbtn is-danger" data-sap-wg="flag">برگشت با یادداشت</button><?php endif; ?>
 			</div>
-		<?php endif; ?>
-		<?php if ( $review && ! $back && ! $closed && sap_work_row_ok( $w, $r ) ) : ?>
-			<button type="button" class="sap-linkbtn is-danger" data-sap-wg="flag" data-row="0">برگشت با یادداشت</button>
-		<?php endif; ?>
+		</div>
 	<?php elseif ( $many ) : ?>
 		<?php if ( ! empty( $w['sample'] ) && 'ok' !== $w['smp'] ) : ?>
 			<div class="sap-wg-gate">
 				<?php if ( 'sent' === $w['smp'] ) : ?>
-					<p>نمونه اول منتظر تأیید است؛ بقیه ردیف‌ها بعد از تأیید باز می‌شوند.</p>
+					<p>نمونه اول منتظر تأیید است؛ بقیه بعد از تأیید باز می‌شوند.</p>
 					<?php if ( $review ) : ?>
 						<button type="button" class="sap-btn is-primary is-small" data-sap-wg="sample_ok">تأیید نمونه</button>
 						<button type="button" class="sap-btn is-ghost is-small" data-sap-wg="sample_back">برگشت با یادداشت</button>
@@ -117,70 +134,49 @@ $many = $w['rows'] && ! $single;
 			</div>
 		<?php endif; ?>
 
-		<ol class="sap-wg-legend">
-			<?php foreach ( $cols as $c ) : ?>
-				<li><?php echo esc_html( $c['t'] ); ?><?php echo $c['req'] ? '' : ' <em>اختیاری</em>'; ?><?php if ( '' !== (string) ( $c['h'] ?? '' ) ) : ?><small><?php echo esc_html( $c['h'] ); ?></small><?php endif; ?></li>
-			<?php endforeach; ?>
-		</ol>
-
-		<div class="sap-wg-scroll">
-			<table class="sap-wg-table">
-				<thead>
-					<tr>
-						<th scope="col" class="sap-wg-name"><?php echo esc_html( $unit ); ?></th>
-						<?php foreach ( $cols as $ci => $c ) : ?>
-							<th scope="col" title="<?php echo esc_attr( $c['t'] ); ?>"><?php echo esc_html( sap_fa( $ci + 1 ) ); ?></th>
-						<?php endforeach; ?>
-						<?php if ( $w['link'] ) : ?><th scope="col" class="sap-wg-link">لینک</th><?php endif; ?>
-						<th scope="col" class="sap-wg-state"><span class="screen-reader-text">وضعیت</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ( $w['rows'] as $ri => $r ) : ?>
-						<?php
-						$locked = sap_work_locked( $w, $ri );
-						$ok     = sap_work_row_ok( $w, $r );
-						$back   = '' !== (string) $r['back'];
-						$off    = $frozen || $locked;
-						$label  = '' !== $r['n'] ? $r['n'] : $unit . ' ' . sap_fa( $ri + 1 );
-						?>
-						<tr class="<?php echo $ok ? 'is-ok' : ''; ?><?php echo $locked ? ' is-locked' : ''; ?><?php echo $back ? ' is-back' : ''; ?><?php echo isset( $checks[ $ri ] ) ? ' is-check' : ''; ?>" data-row="<?php echo esc_attr( $ri ); ?>">
-							<th scope="row" class="sap-wg-name">
-								<?php if ( $off ) : ?>
-									<span><?php echo esc_html( $label ); ?></span>
-								<?php else : ?>
-									<input type="text" value="<?php echo esc_attr( $r['n'] ); ?>" placeholder="<?php echo esc_attr( $label ); ?>" data-sap-wg="name" aria-label="<?php echo esc_attr( 'نام ' . $unit . ' ' . sap_fa( $ri + 1 ) ); ?>">
-								<?php endif; ?>
-								<?php if ( isset( $checks[ $ri ] ) ) : ?><em class="sap-wg-pick">بررسی کنید</em><?php endif; ?>
-							</th>
+		<div class="sap-wg-units">
+			<?php foreach ( $w['rows'] as $ri => $r ) : ?>
+				<?php
+				$locked = sap_work_locked( $w, $ri );
+				$ok     = sap_work_row_ok( $w, $r );
+				$back   = '' !== (string) $r['back'];
+				$off    = $frozen || $locked;
+				$label  = '' !== $r['n'] ? $r['n'] : $unit . ' ' . sap_fa( $ri + 1 );
+				$n      = count( array_intersect( array_column( $cols, 'id' ), (array) $r['c'] ) );
+				$cls    = $ok ? 'is-ok' : ( $back ? 'is-back' : ( $n ? 'is-part' : '' ) );
+				?>
+				<details class="sap-wg-unit <?php echo esc_attr( $cls ); ?><?php echo $locked ? ' is-locked' : ''; ?><?php echo isset( $checks[ $ri ] ) ? ' is-check' : ''; ?>" data-row="<?php echo esc_attr( $ri ); ?>" <?php echo $ri === $open_at ? 'open' : ''; ?>>
+					<summary>
+						<i class="sap-wg-dot" style="--p:<?php echo esc_attr( round( 100 * $n / max( 1, count( $cols ) ) ) ); ?>%" aria-hidden="true"></i>
+						<b><?php echo esc_html( $label ); ?></b>
+						<?php if ( isset( $checks[ $ri ] ) ) : ?><em class="sap-wg-pick">بررسی کنید</em><?php endif; ?>
+						<?php if ( $back ) : ?><em class="sap-wg-backtag">برگشت خورده</em><?php elseif ( $locked ) : ?><em class="sap-muted">بعد از تأیید نمونه</em><?php endif; ?>
+						<span class="sap-wg-n"><?php echo esc_html( sap_num( $n ) . '/' . sap_num( count( $cols ) ) ); ?></span>
+					</summary>
+					<div class="sap-wg-unit-body">
+						<?php if ( $back ) : ?>
+							<p class="sap-wg-note"><?php echo esc_html( $r['back'] ); ?> <?php if ( ! $frozen ) : ?><button type="button" class="sap-linkbtn" data-sap-wg="fixed">اصلاح شد</button><?php endif; ?></p>
+						<?php endif; ?>
+						<?php if ( ! $off || $w['link'] ) : ?>
+							<div class="sap-wg-fields">
+								<?php if ( ! $off ) : ?><label class="sap-wg-field"><span>نام</span><input type="text" value="<?php echo esc_attr( $r['n'] ); ?>" placeholder="<?php echo esc_attr( $label ); ?>" data-sap-wg="name"></label><?php endif; ?>
+								<?php if ( $w['link'] ) : ?><?php $link_field( $r, $label, $off ); ?><?php endif; ?>
+							</div>
+						<?php endif; ?>
+						<ul class="sap-wg-list is-cols">
 							<?php foreach ( $cols as $c ) : ?>
-								<?php $on = in_array( $c['id'], (array) $r['c'], true ); ?>
-								<td><button type="button" class="sap-wg-cell" data-sap-wg="tick" data-step="<?php echo esc_attr( $c['id'] ); ?>" aria-pressed="<?php echo $on ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( $label . ': ' . $c['t'] ); ?>" <?php disabled( $off ); ?>></button></td>
+								<?php $item( $c, in_array( $c['id'], (array) $r['c'], true ), $off ); ?>
 							<?php endforeach; ?>
-							<?php if ( $w['link'] ) : ?>
-								<td class="sap-wg-link">
-									<?php if ( $off && '' !== $r['link'] ) : ?>
-										<a href="<?php echo esc_url( $r['link'] ); ?>" target="_blank" rel="noopener" dir="ltr"><?php echo esc_html( sap_short_url( $r['link'], 28 ) ); ?></a>
-									<?php elseif ( ! $off ) : ?>
-										<input type="url" dir="ltr" value="<?php echo esc_attr( $r['link'] ); ?>" placeholder="https://" data-sap-wg="link" aria-label="<?php echo esc_attr( 'لینک ' . $label ); ?>">
-									<?php endif; ?>
-								</td>
-							<?php endif; ?>
-							<td class="sap-wg-state">
-								<?php if ( $back ) : ?>
-									<span class="sap-wg-back" title="<?php echo esc_attr( $r['back'] ); ?>"><?php echo esc_html( $r['back'] ); ?></span>
-									<?php if ( ! $frozen ) : ?><button type="button" class="sap-linkbtn" data-sap-wg="fixed">اصلاح شد</button><?php endif; ?>
-								<?php elseif ( $locked ) : ?>
-									<span class="sap-muted">بعد از تأیید نمونه</span>
-								<?php elseif ( ! $off ) : ?>
-									<button type="button" class="sap-linkbtn" data-sap-wg="all" data-on="<?php echo $ok ? '' : '1'; ?>"><?php echo $ok ? 'پاک کردن' : 'همه'; ?></button>
-								<?php endif; ?>
-								<?php if ( $review && ! $back && $ok && ! $closed ) : ?><button type="button" class="sap-linkbtn is-danger" data-sap-wg="flag">برگشت</button><?php endif; ?>
-							</td>
-						</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
+						</ul>
+						<?php if ( ! $off || ( $review && ! $back && $ok && ! $closed ) ) : ?>
+							<div class="sap-wg-foot">
+								<?php if ( ! $off ) : ?><?php $all( $r ); ?><?php endif; ?>
+								<?php if ( $review && ! $back && $ok && ! $closed ) : ?><button type="button" class="sap-linkbtn is-danger" data-sap-wg="flag">برگشت با یادداشت</button><?php endif; ?>
+							</div>
+						<?php endif; ?>
+					</div>
+				</details>
+			<?php endforeach; ?>
 		</div>
 	<?php endif; ?>
 
@@ -191,7 +187,7 @@ $many = $w['rows'] && ! $single;
 			<summary>تنظیم</summary>
 			<?php if ( $w['rows'] ) : ?>
 				<form data-sap-wg-rows>
-					<label>تعداد <?php echo esc_html( $unit ); ?><input type="number" name="n" min="1" max="500" value="<?php echo esc_attr( count( $w['rows'] ) ); ?>"></label>
+					<label>تعداد <?php echo esc_html( $unit ?: 'ردیف' ); ?><input type="number" name="n" min="1" max="500" value="<?php echo esc_attr( count( $w['rows'] ) ); ?>"></label>
 					<label>نام‌ها (هر خط یکی)<textarea name="names" rows="3"><?php echo esc_textarea( implode( "\n", array_column( $w['rows'], 'n' ) ) ); ?></textarea></label>
 					<button type="submit" class="sap-btn is-small">ذخیره</button>
 				</form>

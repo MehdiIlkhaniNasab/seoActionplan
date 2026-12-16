@@ -4336,8 +4336,9 @@
 			form.querySelectorAll('select[name^="team["]').forEach(function (s) { d.team[s.name.slice(5, -1)] = s.value; });
 			form.querySelectorAll('[data-sap-csvc]').forEach(function (box) {
 				if (!box.querySelector('[data-sap-csvc-on]').checked) { return; }
-				var sv = { sid: box.getAttribute('data-sap-csvc'), off: [], qty: {} };
+				var sv = { sid: box.getAttribute('data-sap-csvc'), off: [], qty: {}, done: {} };
 				box.querySelectorAll('[data-sap-citem]').forEach(function (c) { if (!c.checked) { sv.off.push(c.getAttribute('data-sap-citem')); } });
+				box.querySelectorAll('[data-sap-cdone][aria-pressed="true"]').forEach(function (b) { sv.done[b.getAttribute('data-sap-cdone')] = b.getAttribute('data-note') || ''; });
 				box.querySelectorAll('[data-sap-cqty]').forEach(function (q) { if (q.value) { sv.qty[q.getAttribute('data-sap-cqty')] = q.value; } });
 				d.services.push(sv);
 			});
@@ -4376,9 +4377,49 @@
 				b.setAttribute('aria-expanded', open ? 'true' : 'false');
 				b.textContent = open ? 'بستن جزئیات' : 'جزئیات';
 			};
+			// «Done before»: the item stays in the service but is not planned again.
+			var setDone = function (b, on, note) {
+				b.setAttribute('aria-pressed', on ? 'true' : 'false');
+				b.textContent = on ? 'انجام شده' : 'قبلاً انجام شده؟';
+				if (note !== undefined) { b.setAttribute('data-note', note); }
+				b.closest('li').classList.toggle('is-prior', on);
+			};
 			form.addEventListener('click', function (ev) {
 				var ob = ev.target.closest('[data-sap-csvc-open]');
-				if (ob) { var box = ob.closest('[data-sap-csvc]'); showBody(box, box.querySelector('.sap-svc-pick-body').hidden); }
+				if (ob) { var box = ob.closest('[data-sap-csvc]'); showBody(box, box.querySelector('.sap-svc-pick-body').hidden); return; }
+				var db = ev.target.closest('[data-sap-cdone]');
+				if (db) { setDone(db, db.getAttribute('aria-pressed') !== 'true'); return; }
+				var pd = ev.target.closest('[data-sap-cphase-done]');
+				if (pd) {
+					ev.preventDefault();
+					var bs = pd.closest('.sap-svc-phase').querySelectorAll('[data-sap-cdone]');
+					var all = Array.prototype.every.call(bs, function (b) { return b.getAttribute('aria-pressed') === 'true'; });
+					bs.forEach(function (b) { setDone(b, !all); });
+					return;
+				}
+				var find = ev.target.closest('[data-sap-prior-find]');
+				if (find) {
+					var list = form.querySelector('[data-sap-prior-list]');
+					busy(find, 'در حال گشتن در کارهای پروژه…');
+					post('charter/' + pid, { do: 'match' }).then(function (r) {
+						idle(find);
+						list.hidden = false;
+						if (!r.items.length) { list.innerHTML = '<p class="sap-muted sap-small">کاری در اکشن پلن این پروژه پیدا نشد که با آیتم‌های خدمات بخواند.</p>'; return; }
+						list.innerHTML = '<p class="sap-small">این آیتم‌ها در کارهای فعلی پروژه هستند. تیک‌خورده‌ها «قبلاً انجام شده» می‌شوند و دوباره کار برایشان ساخته نمی‌شود:</p>' + r.items.map(function (x) {
+							return '<label class="sap-check"><input type="checkbox" checked data-key="' + esc(x.key) + '" data-why="' + esc(x.why) + '"> <span><b>' + esc(x.t) + '</b><small>' + esc(x.why) + '</small></span></label>';
+						}).join('') + '<button type="button" class="sap-btn is-small is-primary" data-sap-prior-apply>علامت زدن و ذخیره</button>';
+					}).catch(function (e) { idle(find); toast(e.message, true); });
+					return;
+				}
+				var ap = ev.target.closest('[data-sap-prior-apply]');
+				if (ap) {
+					ap.closest('[data-sap-prior-list]').querySelectorAll('input[data-key]:checked').forEach(function (c) {
+						var k = c.getAttribute('data-key').split(':');
+						var b = form.querySelector('[data-sap-csvc="' + k[0] + '"] [data-sap-cdone="' + k.slice(1).join(':') + '"]');
+						if (b) { setDone(b, true, c.getAttribute('data-why')); }
+					});
+					form.requestSubmit();
+				}
 			});
 			form.addEventListener('change', function (ev) {
 				var on = ev.target.closest('[data-sap-csvc-on]');
@@ -4399,19 +4440,51 @@
 		if (!pl) { return; }
 		var qs = pl.querySelector('[data-sap-plan-qs]');
 		var state = pl.querySelector('[data-sap-plan-state]');
+		var faN = function (n) { return Number(n || 0).toLocaleString('fa-IR'); };
+		// The interview: what the planner understood, items that look done, the next questions.
+		var render = function (r) {
+			var h = '';
+			if (r.understanding) {
+				h += '<div class="sap-brief is-live"><h3>برداشت برنامه‌ریز تا اینجا</h3><p>' + esc(r.understanding).replace(/\n/g, '<br>') + '</p>' + (r.tips && r.tips.length ? '<ul>' + r.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+			}
+			h += '<form class="sap-iv" data-sap-plan-answers data-round="' + esc(r.round) + '">';
+			if (r.already && r.already.length) {
+				h += '<fieldset class="sap-iv-prior"><legend>به نظر قبلاً انجام شده‌اند؛ دوباره برنامه‌ریزی نشوند؟</legend>' + r.already.map(function (a) {
+					return '<label class="sap-check"><input type="checkbox" checked data-key="' + esc(a.key) + '" data-why="' + esc(a.why) + '"> <span><b>' + esc(a.t) + '</b><small>' + esc(a.why) + '</small></span></label>';
+				}).join('') + '</fieldset>';
+			}
+			var asks = (r.questions || []).filter(function (q) { return q.kind !== 'info'; });
+			(r.questions || []).forEach(function (q, i) {
+				h += '<div class="sap-iv-q' + (q.kind === 'info' ? ' is-info' : '') + '" data-id="' + esc(q.id) + '" data-q="' + esc(q.q) + '" data-kind="' + esc(q.kind) + '">';
+				h += '<b>' + esc(q.q) + '</b>' + (q.why ? '<small>' + esc(q.why) + '</small>' : '');
+				if (q.kind === 'number') { h += '<input type="number" min="0" name="a" aria-label="' + esc(q.q) + '">'; }
+				if (q.kind === 'text') { h += '<textarea name="a" rows="2" placeholder="' + esc(q.ph || '') + '" aria-label="' + esc(q.q) + '"></textarea>'; }
+				if (q.kind === 'choice') {
+					h += '<div class="sap-iv-opts">' + (q.options || []).map(function (o) {
+						return '<label class="sap-iv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="o' + i + '" value="' + esc(o) + '"><span>' + esc(o) + '</span></label>';
+					}).join('') + '</div><input type="text" name="a" placeholder="' + esc(q.ph || 'توضیح بیشتر (اختیاری)') + '" aria-label="' + esc(q.q + ' — توضیح') + '">';
+				}
+				h += '</div>';
+			});
+			if (asks.length || (r.already && r.already.length)) {
+				h += '<div class="sap-iv-foot"><button type="submit" class="sap-btn is-primary" data-next="1">' + (asks.length ? 'ثبت و ادامه گفت‌وگو' : 'ثبت') + '</button>' + (r.round > 1 ? '<button type="submit" class="sap-btn is-ghost">کافی است؛ ثبت و رفتن به برنامه</button>' : '') + '</div>';
+			}
+			if (!asks.length) {
+				h += '<p class="sap-alert is-good sap-small">برنامه‌ریز اطلاعات کافی دارد. «ساخت پیش‌نمایش» را بزنید.</p>';
+			}
+			h += '</form>';
+			qs.innerHTML = h;
+			pl.querySelectorAll('.sap-brief:not(.is-live)').forEach(function (x) { x.hidden = !!r.understanding; });
+			state.textContent = 'دور ' + faN(r.round) + ' گفت‌وگو';
+		};
+		var askRound = function (b) {
+			if (b) { busy(b, 'برنامه‌ریز در حال خواندن پروژه…'); }
+			state.textContent = 'برنامه‌ریز در حال خواندن پروژه و جواب‌ها…';
+			return post('charter/' + pid, { do: 'questions' }).then(function (r) { if (b) { idle(b); } render(r); qs.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }).catch(function (e) { if (b) { idle(b); } state.textContent = ''; toast(e.message, true); });
+		};
 		pl.addEventListener('click', function (ev) {
 			var ask = ev.target.closest('[data-sap-plan-ask]');
-			if (ask) {
-				busy(ask, 'برنامه‌ریز در حال خواندن شناسنامه…');
-				post('charter/' + pid, { do: 'questions' }).then(function (r) {
-					idle(ask);
-					if (!r.questions.length) { qs.innerHTML = '<p class="sap-alert is-good sap-small">سؤالی نمانده؛ «ساخت پیش‌نمایش برنامه» را بزنید.</p>'; return; }
-					qs.innerHTML = '<form class="sap-form sap-planner-qs" data-sap-plan-answers>' + r.questions.map(function (q) {
-						return '<label data-id="' + esc(q.id) + '" data-q="' + esc(q.q) + '"><b>' + esc(q.q) + '</b>' + (q.why ? '<small class="sap-muted">' + esc(q.why) + '</small>' : '') + (q.kind === 'info' ? '' : (q.kind === 'number' ? '<input type="number" min="0" name="a">' : '<textarea name="a" rows="2"></textarea>')) + '</label>';
-					}).join('') + '<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">ثبت جواب‌ها</button></div></form>';
-				}).catch(function (e) { idle(ask); toast(e.message, true); });
-				return;
-			}
+			if (ask) { askRound(ask); return; }
 			var run = ev.target.closest('[data-sap-plan-run]');
 			if (run) {
 				busy(run, 'در حال برنامه‌ریزی…');
@@ -4429,15 +4502,38 @@
 			if (mk) {
 				busy(mk, 'در حال ساخت کارها…');
 				post('charter/' + pid, { do: 'create' }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 900); }).catch(function (e) { idle(mk); toast(e.message, true); });
+				return;
+			}
+			var rb = pl.querySelector('[data-sap-rebuild]');
+			if (ev.target.closest('[data-sap-plan-rebuild]')) { rb.hidden = false; rb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+			if (ev.target.closest('[data-sap-rebuild-no]')) { rb.hidden = true; return; }
+			var go = ev.target.closest('[data-sap-rebuild-go]');
+			if (go) {
+				busy(go, 'در حال پاک کردن و ساخت…');
+				post('charter/' + pid, { do: 'rebuild', keep: rb.querySelector('[data-sap-rebuild-keep]').checked ? 1 : 0 }).then(function (r) { toast(r.msg); setTimeout(function () { location.reload(); }, 1100); }).catch(function (e) { idle(go); toast(e.message, true); });
 			}
 		});
 		pl.addEventListener('submit', function (ev) {
 			var f = ev.target.closest('[data-sap-plan-answers]');
 			if (!f) { return; }
 			ev.preventDefault();
+			var next = ev.submitter && ev.submitter.getAttribute('data-next');
 			var ans = [];
-			f.querySelectorAll('label[data-id]').forEach(function (l) { var a = l.querySelector('[name=a]'); if (a && a.value.trim()) { ans.push({ id: l.getAttribute('data-id'), q: l.getAttribute('data-q'), a: a.value }); } });
-			post('charter/' + pid, { do: 'answer', answers: ans }).then(function (r) { toast(r.msg + ' حالا «ساخت پیش‌نمایش برنامه» را بزنید.'); setTimeout(function () { location.reload(); }, 900); }).catch(function (e) { toast(e.message, true); });
+			f.querySelectorAll('.sap-iv-q[data-id]').forEach(function (q) {
+				var picked = Array.prototype.map.call(q.querySelectorAll('.sap-iv-opt input:checked'), function (o) { return o.value; }).join('، ');
+				var a = q.querySelector('[name=a]');
+				var v = a ? a.value.trim() : '';
+				v = picked && v ? picked + ' — ' + v : (picked || v);
+				if (v) { ans.push({ id: q.getAttribute('data-id'), q: q.getAttribute('data-q'), a: v }); }
+			});
+			var prior = Array.prototype.map.call(f.querySelectorAll('.sap-iv-prior input:checked'), function (c) { return { key: c.getAttribute('data-key'), why: c.getAttribute('data-why') }; });
+			var b = ev.submitter || f.querySelector('[type=submit]');
+			busy(b, 'در حال ثبت…');
+			post('charter/' + pid, { do: 'answer', answers: ans, prior: prior, round: f.getAttribute('data-round') }).then(function (r) {
+				if (next && f.querySelector('.sap-iv-q:not(.is-info)')) { toast(r.msg); askRound(null); return; }
+				toast(r.msg + ' حالا «ساخت پیش‌نمایش» را بزنید.');
+				setTimeout(function () { location.reload(); }, 900);
+			}).catch(function (e) { idle(b); toast(e.message, true); });
 		});
 		pl.addEventListener('change', function (ev) {
 			var li = ev.target.closest('[data-sap-ptask]');
@@ -4509,6 +4605,22 @@
 			sync(box);
 		});
 
+		// Hints: hidden until asked for, and the choice is kept.
+		var hints = function (g) {
+			var on = false;
+			try { on = localStorage.getItem('sapWgHints') === '1'; } catch (e) {}
+			g.classList.toggle('show-hints', on);
+			var hb = g.querySelector('[data-sap-wg-hints]');
+			if (hb) { hb.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+		};
+		document.querySelectorAll('[data-sap-work]').forEach(hints);
+		document.addEventListener('sap:content', function (ev) { ev.detail.querySelectorAll('[data-sap-work]').forEach(hints); });
+		document.addEventListener('click', function (ev) {
+			var hb = ev.target.closest('[data-sap-wg-hints]');
+			if (!hb) { return; }
+			try { localStorage.setItem('sapWgHints', hb.getAttribute('aria-pressed') === 'true' ? '0' : '1'); } catch (e) {}
+			document.querySelectorAll('[data-sap-work]').forEach(hints);
+		});
 		var send = function (grid, d, b) {
 			d.html = 1;
 			if (b) { b.disabled = true; }
@@ -4517,7 +4629,21 @@
 					var wrap = document.createElement('div');
 					wrap.innerHTML = r.html;
 					var next = wrap.firstElementChild;
-					if (next) { grid.replaceWith(next); } else { grid.remove(); }
+					if (next) {
+						// Keep the units that were open; a unit just finished hands over to the next one to do.
+						var open = Array.prototype.map.call(grid.querySelectorAll('.sap-wg-unit[open]'), function (u) { return u.getAttribute('data-row'); });
+						if (open.length || grid.querySelector('.sap-wg-unit')) {
+							next.querySelectorAll('.sap-wg-unit').forEach(function (u) { u.open = open.indexOf(u.getAttribute('data-row')) > -1; });
+							var cur = next.querySelector('.sap-wg-unit[data-row="' + d.row + '"]');
+							if (cur && cur.classList.contains('is-ok') && (d.do === 'tick' || d.do === 'all')) {
+								cur.open = false;
+								var todo = next.querySelector('.sap-wg-unit:not(.is-ok):not(.is-locked)');
+								if (todo) { todo.open = true; }
+							}
+						}
+						hints(next);
+						grid.replaceWith(next);
+					} else { grid.remove(); }
 				}
 				if (d.do !== 'tick' && d.do !== 'link' && d.do !== 'name') { toast(r.msg); }
 				return r;

@@ -34,6 +34,7 @@ function sap_charter( $project ) {
 		'extras'   => array(),
 		'client'   => array(),
 		'qa'       => array(),
+		'brief'    => array(),
 		'plan'     => array(),
 		'created'  => array(),
 	), $c );
@@ -122,6 +123,10 @@ function sap_charter_save_form( $project, $f ) {
 		$c['uh'][ $uid ] = $h > 0 ? max( 1, min( 60, $h ) ) : (int) $c['hours'];
 	}
 	$svcs = array();
+	$was  = array();
+	foreach ( $c['services'] as $s ) {
+		$was[ $s['sid'] ] = (array) ( $s['done'] ?? array() );
+	}
 	foreach ( (array) ( $f['services'] ?? array() ) as $s ) {
 		$sv = sap_service( $s['sid'] ?? '' );
 		if ( ! $sv ) {
@@ -134,7 +139,16 @@ function sap_charter_save_form( $project, $f ) {
 				$qty[ $iid ] = (int) sap_quality_num( (string) $n );
 			}
 		}
-		$svcs[] = array( 'sid' => $sv['id'], 'name' => $sv['name'], 'off' => array_values( array_intersect( (array) ( $s['off'] ?? array() ), $ids ) ), 'qty' => $qty );
+		// Done before this contract: kept out of the plan (the note says how we know).
+		$done = array();
+		foreach ( (array) ( $s['done'] ?? array() ) as $k => $v ) {
+			$iid = is_int( $k ) ? (string) $v : (string) $k; // A list of ids, or id => note.
+			if ( in_array( $iid, $ids, true ) ) {
+				$note         = is_int( $k ) ? '' : trim( sanitize_text_field( (string) $v ) );
+				$done[ $iid ] = mb_substr( (string) ( $was[ $sv['id'] ][ $iid ] ?? ( '' !== $note ? $note : 'دستی' ) ), 0, 200 );
+			}
+		}
+		$svcs[] = array( 'sid' => $sv['id'], 'name' => $sv['name'], 'off' => array_values( array_intersect( (array) ( $s['off'] ?? array() ), $ids ) ), 'qty' => $qty, 'done' => $done );
 	}
 	$c['services'] = $svcs;
 	$c['extras']   = array();
@@ -166,7 +180,7 @@ function sap_charter_scope( $c ) {
 			continue;
 		}
 		foreach ( sap_service_items( $sv ) as $iid => $it ) {
-			if ( in_array( $iid, (array) $s['off'], true ) ) {
+			if ( in_array( $iid, (array) $s['off'], true ) || isset( $s['done'][ $iid ] ) ) {
 				continue;
 			}
 			$fixed = preg_match( '/(\d+)/u', sap_quality_num( $it['t'] ), $m ) ? (int) $m[1] : 0;
@@ -202,6 +216,103 @@ function sap_charter_scope( $c ) {
 }
 
 /**
+ * Items of the chosen services already done before this contract (out of the plan).
+ *
+ * @return array[] {key, sid, iid, t, service, phase, note}
+ */
+function sap_charter_prior( $c ) {
+	$out = array();
+	foreach ( $c['services'] as $s ) {
+		$sv = sap_service( $s['sid'] );
+		if ( ! $sv || empty( $s['done'] ) ) {
+			continue;
+		}
+		foreach ( sap_service_items( $sv ) as $iid => $it ) {
+			if ( isset( $s['done'][ $iid ] ) && ! in_array( $iid, (array) $s['off'], true ) ) {
+				$out[] = array( 'key' => $s['sid'] . ':' . $iid, 'sid' => $s['sid'], 'iid' => $iid, 't' => $it['t'], 'service' => $sv['name'], 'phase' => $it['phase'], 'note' => (string) $s['done'][ $iid ] );
+			}
+		}
+	}
+	return $out;
+}
+
+/**
+ * Mark items done before this contract: key («sid:iid») => note.
+ */
+function sap_charter_mark_prior( $project, $marks ) {
+	$c = sap_charter( $project );
+	$n = 0;
+	foreach ( $c['services'] as &$s ) {
+		foreach ( (array) $marks as $key => $note ) {
+			list( $sid, $iid ) = array_pad( explode( ':', (string) $key, 2 ), 2, '' );
+			if ( $sid === $s['sid'] && '' !== $iid && ! isset( $s['done'][ $iid ] ) ) {
+				$s['done'][ $iid ] = mb_substr( sanitize_text_field( (string) $note ) ?: 'دستی', 0, 200 );
+				++$n;
+			}
+		}
+	}
+	unset( $s );
+	sap_charter_put( $project['id'], $c );
+	return $n;
+}
+
+/**
+ * Words of a title for matching (no small joining words, digits normalised).
+ */
+function sap_charter_words( $t ) {
+	$t    = mb_strtolower( str_replace( array( "\u{200C}", 'ي', 'ك' ), array( '', 'ی', 'ک' ), sap_quality_num( (string) $t ) ) );
+	$stop = array( 'و', 'در', 'به', 'از', 'با', 'برای', 'ها', 'های', 'را', 'که', 'یک', 'این', 'آن', 'هر', 'تا', 'یا', 'سایت', 'کار', 'انجام' );
+	$out  = array();
+	foreach ( preg_split( '/[^\p{L}\p{N}]+/u', $t, -1, PREG_SPLIT_NO_EMPTY ) as $w ) {
+		$w = preg_replace( '/(ها|های)$/u', '', $w );
+		if ( mb_strlen( $w ) > 1 && ! in_array( $w, $stop, true ) ) {
+			$out[ $w ] = true;
+		}
+	}
+	return array_keys( $out );
+}
+
+/**
+ * The project's own tasks (not made from the charter) that look like an item of
+ * the chosen services: a done one means the item was done before; an open one
+ * means it already has a task. Monthly items are left out (they repeat).
+ *
+ * @return array[] {key, t, why, task, status}
+ */
+function sap_charter_match( $project ) {
+	$c     = sap_charter( $project );
+	$made  = array_flip( array_map( 'intval', (array) ( $c['created']['map'] ?? array() ) ) );
+	$tasks = array();
+	foreach ( sap_tasks( array( 'project_id' => $project['id'] ) ) as $t ) {
+		if ( ! isset( $made[ (int) $t['id'] ] ) && 'dropped' !== $t['status'] && 'charter' !== $t['source'] ) {
+			$tasks[] = array( 'id' => (int) $t['id'], 'title' => $t['title'], 'status' => $t['status'], 'w' => sap_charter_words( $t['title'] ) );
+		}
+	}
+	$out = array();
+	foreach ( sap_charter_scope( $c ) as $x ) {
+		if ( '' !== $x['rep'] || 'x' === $x['sid'] ) {
+			continue;
+		}
+		$iw   = sap_charter_words( $x['t'] );
+		$best = null;
+		$bs   = 0;
+		foreach ( $tasks as $t ) {
+			$common = count( array_intersect( $iw, $t['w'] ) );
+			$score  = $common / max( 1, min( count( $iw ), count( $t['w'] ) ) );
+			if ( $common >= 2 && $score >= 0.6 && ( $score > $bs || ( $score === $bs && 'done' === $t['status'] ) ) ) {
+				$best = $t;
+				$bs   = $score;
+			}
+		}
+		if ( $best ) {
+			$done  = 'done' === $best['status'];
+			$out[] = array( 'key' => $x['key'], 't' => $x['t'], 'why' => ( $done ? 'انجام شده در کار «' : 'کار باز دارد: «' ) . $best['title'] . '»', 'task' => $best['id'], 'status' => $best['status'] );
+		}
+	}
+	return $out;
+}
+
+/**
  * Counted items still missing their count (the planner must not guess them).
  */
 function sap_charter_missing_qty( $c ) {
@@ -211,10 +322,34 @@ function sap_charter_missing_qty( $c ) {
 }
 
 /**
- * Questions the planner needs answered for this project: the missing counts and
- * team roles first (fixed), then the AI's own questions from the charter.
+ * The first round of the interview: what any project needs answered before it
+ * is planned — where the site stands, what was done before, how success is
+ * measured, what comes first, access, the client, the competition.
+ */
+function sap_charter_base_questions( $c ) {
+	$q = array(
+		array( 'id' => 'b:state', 'q' => 'سایت الان در چه وضعیتی است؟', 'why' => 'برنامه سایتی که تازه راه می‌افتد با سایتی که ترافیک دارد فرق می‌کند.', 'kind' => 'choice', 'options' => array( 'هنوز راه نیفتاده', 'تازه راه افتاده (زیر ۶ ماه)', 'فعال با ترافیک کم', 'فعال با ترافیک خوب' ), 'ph' => 'پلتفرم، تعداد صفحه یا محصول، ترافیک ماهانه تقریبی' ),
+		array( 'id' => 'b:before', 'q' => 'قبلاً روی سئوی این سایت کار شده؟', 'why' => 'کارهای انجام‌شده دوباره برنامه‌ریزی نمی‌شوند.', 'kind' => 'choice', 'options' => array( 'نه، از صفر شروع می‌کنیم', 'بله، خود کارفرما', 'بله، تیم یا آژانس دیگری', 'بله، خودمان قبلاً' ), 'ph' => 'چه کارهایی و تا کجا؟ مثلاً: تحقیق کلمات و سئوی فنی انجام شده، محتوا نه' ),
+		array( 'id' => 'b:kpi', 'q' => 'موفقیت این پروژه را با چه می‌سنجیم؟', 'why' => 'اولویت کارها از معیار موفقیت می‌آید.', 'kind' => 'choice', 'multi' => true, 'options' => array( 'ترافیک ارگانیک', 'رتبه کلمات قرارداد', 'فروش یا لید', 'تحویل کامل کارهای قرارداد' ), 'ph' => 'عدد هدف، مثلاً: ۲ برابر شدن ترافیک تا ماه ششم' ),
+		array( 'id' => 'b:prio', 'q' => 'چه چیزی باید زودتر انجام شود؟', 'why' => 'کارهای فوری در هفته‌های اول می‌آیند.', 'kind' => 'text', 'ph' => 'مثلاً: صفحات دسته کفش قبل از کمپین عید؛ رفع خطاهای ایندکس' ),
+		array( 'id' => 'b:access', 'q' => 'به چه چیزهایی دسترسی داریم؟', 'why' => 'کاری که دسترسی‌اش نیست، منتظر کارفرما می‌ماند.', 'kind' => 'choice', 'multi' => true, 'options' => array( 'پیشخوان سایت', 'هاست', 'سرچ کنسول', 'آنالیتیکس' ), 'ph' => '' ),
+		array( 'id' => 'b:client', 'q' => 'کارفرما چقدر سریع جواب می‌دهد و محتوا یا اطلاعات تحویل می‌دهد؟', 'why' => 'کارهای وابسته به کارفرما با فاصله زمانی چیده می‌شوند.', 'kind' => 'choice', 'options' => array( 'سریع', 'معمولی', 'کند؛ با تأخیر حساب کنیم' ), 'ph' => '' ),
+		array( 'id' => 'b:comp', 'q' => 'رقبای اصلی و کلمات مهم کارفرما؟', 'why' => 'تحقیق و محتوا از همین‌جا شروع می‌شود.', 'kind' => 'text', 'ph' => 'دامنه رقبا و چند کلمه اصلی' ),
+	);
+	if ( '' === trim( (string) $c['goal'] ) ) {
+		array_unshift( $q, array( 'id' => 'b:goal', 'q' => 'کارفرما تا پایان قرارداد دقیقاً چه نتیجه‌ای می‌خواهد؟', 'why' => 'همه برنامه در خدمت همین هدف است.', 'kind' => 'text', 'ph' => 'با عدد و تاریخ' ) );
+	}
+	return $q;
+}
+
+/**
+ * One round of the planner's interview. First round: the fixed questions every
+ * project needs. Then the AI reads the charter, the answers so far, the items
+ * already marked done and the project's own tasks; it says what it understood,
+ * asks the next questions that change the plan, points to items that look done
+ * already, gives its advice, and says when it knows enough.
  *
- * @return array|WP_Error [{id, q, why, kind}]
+ * @return array|WP_Error {questions[{id, q, why, kind, options, multi, ph}], understanding, tips[], already[{key, t, why}], ready, round}
  */
 function sap_charter_questions( $project ) {
 	$c   = sap_charter( $project );
@@ -222,8 +357,13 @@ function sap_charter_questions( $project ) {
 	if ( '' === (string) $c['start'] || ! $c['services'] ) {
 		return new WP_Error( 'sap_charter', 'اول تاریخ شروع، مدت و دست‌کم یک خدمت را در شناسنامه ثبت و ذخیره کنید.' );
 	}
+	$asked = array();
+	foreach ( (array) $c['qa'] as $x ) {
+		$asked[ $x['id'] ] = true;
+	}
+	$scope = sap_charter_scope( $c );
 	$roles = array();
-	foreach ( sap_charter_scope( $c ) as $x ) {
+	foreach ( $scope as $x ) {
 		$roles[ $x['role'] ] = true;
 	}
 	foreach ( array_keys( $roles ) as $r ) {
@@ -231,50 +371,116 @@ function sap_charter_questions( $project ) {
 			$out[] = array( 'id' => 'role:' . $r, 'q' => 'چه کسی کارهای نقش «' . $r . '» را انجام می‌دهد؟', 'why' => 'بدون مسئول، کارها واگذار نمی‌شوند. (در بخش «تیم پروژه» انتخاب کنید)', 'kind' => 'info' );
 		}
 	}
-	if ( ! sap_ai_connected() ) {
-		return $out;
+	foreach ( sap_charter_missing_qty( $c ) as $x ) {
+		$out[] = array( 'id' => 'qty:' . $x['key'], 'q' => '«' . $x['t'] . '»: ' . ( '' !== $x['rep'] ? 'در هر ماه چند ' : 'چند ' ) . $x['unit'] . '؟', 'why' => 'کارهای شمارشی بدون تعداد برنامه‌ریزی نمی‌شوند.', 'kind' => 'number' );
 	}
-	$scope = array_map( function ( $x ) {
+	// Items that look done, by the project's own tasks (no AI needed).
+	$prior   = array_flip( array_column( sap_charter_prior( $c ), 'key' ) );
+	$already = array();
+	foreach ( sap_charter_match( $project ) as $m ) {
+		$already[ $m['key'] ] = array( 'key' => $m['key'], 't' => $m['t'], 'why' => $m['why'] );
+	}
+	$res = array( 'understanding' => (string) ( $c['brief']['summary'] ?? '' ), 'tips' => (array) ( $c['brief']['tips'] ?? array() ), 'ready' => false, 'round' => (int) ( $c['brief']['round'] ?? 0 ) + 1 );
+	$base = array_values( array_filter( sap_charter_base_questions( $c ), function ( $q ) use ( $asked ) {
+		return ! isset( $asked[ $q['id'] ] );
+	} ) );
+	if ( $base && (int) ( $c['brief']['round'] ?? 0 ) < 1 ) {
+		// First round: the fixed questions, no AI call yet.
+		return $res + array( 'questions' => array_merge( $out, $base ), 'already' => array_values( $already ) );
+	}
+	if ( ! sap_ai_connected() ) {
+		$res['ready'] = ! $out;
+		return $res + array( 'questions' => $out, 'already' => array_values( $already ) );
+	}
+	$items = array_map( function ( $x ) {
 		return array( 'id' => $x['key'], 'service' => $x['service'], 'phase' => $x['phase'], 'task' => $x['t'], 'role' => $x['role'], 'unit' => $x['unit'], 'count' => $x['qty'], 'monthly' => '' !== $x['rep'] );
-	}, sap_charter_scope( $c ) );
+	}, $scope );
+	$own = array();
+	foreach ( sap_tasks( array( 'project_id' => $project['id'] ) ) as $t ) {
+		if ( 'charter' !== $t['source'] && 'dropped' !== $t['status'] ) {
+			$own[] = array( 'title' => $t['title'], 'status' => $t['status'] );
+		}
+	}
 	$str    = array( 'type' => 'string' );
 	$schema = sap_ai_obj( array(
-		'questions' => array( 'type' => 'array', 'items' => sap_ai_obj( array(
-			'id'   => $str,
-			'q'    => $str,
-			'why'  => $str,
-			'kind' => array( 'type' => 'string', 'enum' => array( 'number', 'text' ) ),
+		'understanding' => $str,
+		'ready'         => array( 'type' => 'boolean' ),
+		'questions'     => array( 'type' => 'array', 'items' => sap_ai_obj( array(
+			'id'      => $str,
+			'q'       => $str,
+			'why'     => $str,
+			'kind'    => array( 'type' => 'string', 'enum' => array( 'number', 'text', 'choice' ) ),
+			'options' => array( 'type' => 'array', 'items' => $str ),
 		) ) ),
+		'already'       => array( 'type' => 'array', 'items' => sap_ai_obj( array( 'id' => $str, 'why' => $str ) ) ),
+		'tips'          => array( 'type' => 'array', 'items' => $str ),
 	) );
-	$system = 'تو مدیر پروژه ارشد یک آژانس دیجیتال مارکتینگ هستی و قبل از برنامه‌ریزی کامل یک پروژه، سؤال‌های لازم را از مدیر می‌پرسی. فارسی روان و دقیق.';
+	$system = 'تو مدیر پروژه ارشد یک آژانس سئو و دیجیتال مارکتینگ هستی. قبل از برنامه‌ریزی، مثل یک مشاور باتجربه با مدیر پروژه گفت‌وگو می‌کنی تا پروژه را عمیق بفهمی: هدف واقعی و عددی، وضعیت فعلی سایت، کارهایی که قبلاً انجام شده و کیفیتشان، منابع و دسترسی‌ها، محدودیت‌ها، اولویت‌ها، ریسک‌ها و رقبا. سؤال‌هایت دقیق، کوتاه و مخصوص همین پروژه است؛ سؤال کلی و کتابی نمی‌پرسی. فارسی روان با نیم‌فاصله درست.';
 	$input  = wp_json_encode( array(
-		'project'      => $project['name'],
-		'months'       => (int) $c['months'],
-		'start'        => $c['start'],
-		'goal'         => $c['goal'],
-		'out_of_scope' => $c['out'],
-		'client_gives' => $c['client'],
-		'team_hours_per_week' => sap_charter_capacity( $c ),
-		'hours_per_week_by_role' => sap_charter_roles_hours( $c ),
-		'scope'        => array_slice( $scope, 0, 400 ),
-		'answered'     => $c['qa'],
+		'project'        => $project['name'],
+		'site'           => (string) ( $project['site_url'] ?? '' ),
+		'start'          => $c['start'],
+		'months'         => (int) $c['months'],
+		'goal'           => $c['goal'],
+		'out_of_scope'   => $c['out'],
+		'client_gives'   => $c['client'],
+		'team_hours_per_week_by_role' => sap_charter_roles_hours( $c ),
+		'scope'          => array_slice( $items, 0, 300 ),
+		'already_done'   => array_map( function ( $x ) {
+			return $x['t'] . ' (' . $x['note'] . ')';
+		}, sap_charter_prior( $c ) ),
+		'project_tasks'  => array_slice( $own, 0, 150 ),
+		'answers'        => array_map( function ( $x ) {
+			return array( 'q' => $x['q'] ?: $x['id'], 'a' => $x['a'] );
+		}, (array) $c['qa'] ),
+		'round'          => $res['round'],
 	), JSON_UNESCAPED_UNICODE );
-	$task = "شناسنامه پروژه و همه آیتم‌های خدمات در scope است. سؤال‌هایی را بپرس که بدون جوابشان برنامه دقیق و عددی ساخته نمی‌شود:\n- برای هر آیتم با unit و count = 0 حتماً تعداد را بپرس (id سؤال = «qty:» + id آیتم، kind = number). برای آیتم‌های monthly = true تعداد «در هر ماه» را بپرس (مثلاً «ماهی چند مقاله؟»). اگر چند آیتم هم‌واحد یک چیزند (مثلاً آپلود و بهینه‌سازی همان محصولات)، یک سؤال برای همه بپرس و id اولی را بگذار.\n- هر ابهامی که زمان‌بندی، ترتیب یا حجم کار را عوض می‌کند (منبع اطلاعات محصولات، آماده بودن محتوا از طرف کارفرما، تعداد دسته‌ها، اولویت‌ها، تاریخ‌های قطعی). kind = text.\n- چیزی را که در answered جواب داده شده دوباره نپرس. حداکثر ۱۲ سؤال، کوتاه، با why یک‌جمله‌ای.";
-	$r = sap_ai_request( $system, $task . "\n\n" . $input, $schema, array( 'purpose' => 'plan', 'max_tokens' => 3000, 'effort' => 'medium' ) );
+	$task = "این دور " . $res['round'] . " گفت‌وگو است. جواب‌های قبلی (answers)، کارهای موجود پروژه (project_tasks) و آیتم‌های قرارداد (scope) را بخوان و:\n"
+		. "- understanding: ۳ تا ۶ جمله: برداشتت از پروژه تا این لحظه (هدف، وضعیت، کارهای قبلی، مسیر پیشنهادی). اگر چیزی مبهم است بگو.\n"
+		. "- questions: حداکثر ۶ سؤال تازه که جوابشان ترتیب، حجم یا زمان کارها را عوض می‌کند. عمیق‌تر شو: اگر گفته شده قبلاً کار شده، بپرس دقیقاً کدام کارها و با چه کیفیتی (مثلاً «فایل تحقیق کلمات موجود است؟ چند کلمه؟»). اگر سایت ترافیک دارد، بپرس کدام صفحات و دسته‌ها مهم‌ترند. برای آیتم‌های scope که معلوم نیست لازم‌اند یا نه، بپرس. وقتی چند گزینه روشن هست kind = choice با options (۲ تا ۵ گزینه کوتاه). id هر سؤال یک شناسه کوتاه انگلیسی یکتا با پیشوند «ai:». سؤال جواب‌داده را دوباره نپرس.\n"
+		. "- already: آیتم‌هایی از scope (id دقیق آیتم) که طبق جواب‌ها یا project_tasks به احتمال زیاد قبلاً انجام شده‌اند، با why یک‌جمله‌ای و مدرک. فقط با مدرک.\n"
+		. "- tips: ۲ تا ۶ پیشنهاد مشخص برای همین پروژه: از کجا شروع شود، چه چیزی اولویت دارد، کدام آیتم لازم نیست یا جا افتاده، ریسک‌ها.\n"
+		. "- ready: اگر برای ساخت برنامه دقیق اطلاعات کافی هست true (معمولاً بعد از ۲ یا ۳ دور)؛ در این صورت questions می‌تواند خالی باشد.";
+	$r = sap_ai_request( $system, $task . "\n\n" . $input, $schema, array( 'purpose' => 'plan', 'max_tokens' => 4000, 'effort' => 'medium' ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
 	}
-	foreach ( (array) $r['questions'] as $q ) {
-		$out[] = array( 'id' => sanitize_text_field( (string) $q['id'] ), 'q' => sanitize_text_field( (string) $q['q'] ), 'why' => sanitize_text_field( (string) $q['why'] ), 'kind' => 'number' === $q['kind'] ? 'number' : 'text' );
+	$keys = array_flip( array_column( $scope, 'key' ) );
+	$t_of = array_column( $scope, 't', 'key' );
+	foreach ( (array) ( $r['already'] ?? array() ) as $a ) {
+		$k = sanitize_text_field( (string) ( $a['id'] ?? '' ) );
+		if ( isset( $keys[ $k ] ) && ! isset( $prior[ $k ] ) && ! isset( $already[ $k ] ) ) {
+			$already[ $k ] = array( 'key' => $k, 't' => $t_of[ $k ], 'why' => sanitize_text_field( (string) ( $a['why'] ?? '' ) ) );
+		}
 	}
-	return $out;
+	foreach ( (array) ( $r['questions'] ?? array() ) as $q ) {
+		$id = sanitize_text_field( (string) ( $q['id'] ?? '' ) );
+		$id = 0 === strpos( $id, 'ai:' ) ? $id : 'ai:' . $id;
+		if ( 'ai:' === $id || isset( $asked[ $id ] ) || '' === trim( (string) ( $q['q'] ?? '' ) ) ) {
+			continue;
+		}
+		$kind  = in_array( $q['kind'] ?? '', array( 'number', 'choice' ), true ) ? $q['kind'] : 'text';
+		$opts  = array_slice( array_values( array_filter( array_map( 'sanitize_text_field', (array) ( $q['options'] ?? array() ) ), 'strlen' ) ), 0, 5 );
+		$out[] = array( 'id' => $id, 'q' => sanitize_text_field( (string) $q['q'] ), 'why' => sanitize_text_field( (string) ( $q['why'] ?? '' ) ), 'kind' => 'choice' === $kind && ! $opts ? 'text' : $kind, 'options' => $opts, 'ph' => 'choice' === $kind ? 'توضیح بیشتر (اختیاری)' : '' );
+	}
+	$res['understanding'] = trim( sanitize_textarea_field( (string) ( $r['understanding'] ?? '' ) ) );
+	$res['tips']          = array_slice( array_values( array_filter( array_map( 'sanitize_text_field', (array) ( $r['tips'] ?? array() ) ), 'strlen' ) ), 0, 6 );
+	$res['ready']         = ! empty( $r['ready'] ) || ! array_filter( $out, function ( $q ) {
+		return 'info' !== $q['kind'];
+	} );
+	$c['brief'] = array( 'summary' => $res['understanding'], 'tips' => $res['tips'], 'round' => $res['round'], 'ready' => $res['ready'], 'at' => sap_now() );
+	sap_charter_put( $project['id'], $c );
+	return $res + array( 'questions' => $out, 'already' => array_values( $already ) );
 }
 
 /**
  * Store answers: a count answer fills the item's count in the charter.
  */
-function sap_charter_answer( $project, $answers ) {
+function sap_charter_answer( $project, $answers, $round = 0 ) {
 	$c  = sap_charter( $project );
+	if ( $round > (int) ( $c['brief']['round'] ?? 0 ) ) {
+		$c['brief']['round'] = (int) $round; // A round answered (even skipped) is not asked again.
+	}
 	$qa = array();
 	foreach ( (array) $c['qa'] as $x ) {
 		$qa[ $x['id'] ] = $x;
@@ -412,8 +618,10 @@ function sap_charter_plan_step( $project, $step ) {
 		}, $g['items'] ),
 		'answers'   => $c['qa'],
 		'goal'      => $c['goal'],
+		'brief'     => array( 'understanding' => (string) ( $c['brief']['summary'] ?? '' ), 'advice' => (array) ( $c['brief']['tips'] ?? array() ) ),
+		'already_done' => array_column( sap_charter_prior( $c ), 't' ),
 	), JSON_UNESCAPED_UNICODE );
-	$task = "کارهای این فاز را طراحی کن:\n- هر آیتم دقیقاً در یک کار بیاید (id آیتم‌ها در items).\n- آیتم‌های کوچک و هم‌نقشِ مرتبط را در یک کار با checklist جمع کن (هر آیتم یک ردیف چک‌لیست با خروجی مشخص)؛ آیتم بزرگ کار جدا شود.\n- کار شمارشی (count > 0) را به دسته‌های هفتگی بشکن که با ساعت هفتگی نفرِ همان نقش (hours_per_week_by_role) جور باشد (hours ≈ count × minutes_each / 60)، هر دسته یک کار با تعداد دقیق در عنوان، مثلاً «آپلود ۱۵۰ محصول دسته کفش (دسته ۲ از ۴)».\n- عنوان: فعل + موضوع مشخص + تعداد یا صفحه؛ هیچ عنوان کلی مثل «بررسی سایت» یا «انجام تغییرات لازم».\n- notes: ۱ تا ۳ جمله: هدف، خروجی و معیار تحویل.\n- role: یکی از نقش‌های آیتم‌ها (کارهای «کارفرما» یعنی چیزی که کارفرما باید تحویل بدهد).\n- week بین weeks.from و weeks.to، به ترتیب منطقی انجام.\n- warnings: اگر این فاز در هفته‌هایش جا نمی‌شود یا وابستگی خطرناکی دارد، یک جمله.";
+	$task = "کارهای این فاز را طراحی کن:\n- هر آیتم دقیقاً در یک کار بیاید (id آیتم‌ها در items).\n- آیتم‌های کوچک و هم‌نقشِ مرتبط را در یک کار با checklist جمع کن (هر آیتم یک ردیف چک‌لیست با خروجی مشخص)؛ آیتم بزرگ کار جدا شود.\n- کار شمارشی (count > 0) را به دسته‌های هفتگی بشکن که با ساعت هفتگی نفرِ همان نقش (hours_per_week_by_role) جور باشد (hours ≈ count × minutes_each / 60)، هر دسته یک کار با تعداد دقیق در عنوان، مثلاً «آپلود ۱۵۰ محصول دسته کفش (دسته ۲ از ۴)».\n- عنوان: فعل + موضوع مشخص + تعداد یا صفحه؛ هیچ عنوان کلی مثل «بررسی سایت» یا «انجام تغییرات لازم».\n- notes: ۱ تا ۳ جمله: هدف، خروجی و معیار تحویل.\n- role: یکی از نقش‌های آیتم‌ها (کارهای «کارفرما» یعنی چیزی که کارفرما باید تحویل بدهد).\n- week بین weeks.from و weeks.to، به ترتیب منطقی انجام.\n- warnings: اگر این فاز در هفته‌هایش جا نمی‌شود یا وابستگی خطرناکی دارد، یک جمله.\n- برداشت و پیشنهادهای brief و جواب‌ها را در ترتیب و اولویت کارها به کار ببر؛ آیتم‌های already_done انجام شده‌اند و پیش‌نیاز آماده حساب می‌شوند.";
 	$r = sap_ai_request( $system, $task . "\n\n" . $input, $schema, array( 'purpose' => 'plan', 'max_tokens' => 9000, 'effort' => 'medium', 'timeout' => 280 ) );
 	if ( is_wp_error( $r ) ) {
 		return $r;
@@ -660,6 +868,7 @@ function sap_charter_create( $project, $off = array() ) {
 		) );
 		if ( $id ) {
 			$made[ $t['id'] ] = (int) $id;
+			$c['created']['meta'][ $t['id'] ] = array( 'items' => (array) $t['items'], 'month' => (int) ( $t['month'] ?? 0 ) );
 			$std = sap_charter_task_std( $t, $scope );
 			if ( $std ) {
 				sap_work_apply( $id, $std['sid'], $std['n'] );
@@ -670,6 +879,69 @@ function sap_charter_create( $project, $off = array() ) {
 	$c['created']['at']  = sap_now();
 	sap_charter_put( $pid, $c );
 	return array( 'n' => count( $made ), 'msg' => sprintf( '%s کار از شناسنامه ساخته شد و هر کدام در هفته خودش در اکشن پلن قرار گرفت.', sap_num( count( $made ) ) ) );
+}
+
+/**
+ * Start the tasks over from the current plan (after the dates, team or services
+ * changed): the tasks made from the charter are deleted from the database and
+ * made again. Done ones can stay: a monthly one keeps its place (the plan makes
+ * the same month again and skips it), a one-off one marks its items as done
+ * before, so they are not planned twice.
+ *
+ * @return array|WP_Error {n, msg}
+ */
+function sap_charter_rebuild( $project, $keep_done = true ) {
+	$c    = sap_charter( $project );
+	$map  = (array) ( $c['created']['map'] ?? array() );
+	$meta = (array) ( $c['created']['meta'] ?? array() );
+	$plan = array();
+	foreach ( (array) ( $c['plan']['tasks'] ?? array() ) as $pt ) {
+		$plan[ $pt['id'] ] = $pt;
+	}
+	$tasks = $map ? sap_tasks_by_ids( array_values( $map ) ) : array();
+	$keep  = array();
+	$marks = array();
+	$gone  = 0;
+	foreach ( $map as $pk => $tid ) {
+		$t = $tasks[ $tid ] ?? null;
+		if ( ! $t ) {
+			continue;
+		}
+		if ( $keep_done && 'done' === $t['status'] ) {
+			$m = $meta[ $pk ] ?? ( isset( $plan[ $pk ] ) ? array( 'items' => (array) $plan[ $pk ]['items'], 'month' => (int) ( $plan[ $pk ]['month'] ?? 0 ) ) : null );
+			$keep[ $pk ] = (int) $tid;
+			if ( $m && ! $m['month'] ) {
+				foreach ( $m['items'] as $k ) {
+					if ( 0 !== strpos( (string) $k, 'x:' ) ) {
+						$marks[ $k ] = 'کار انجام‌شده #' . $tid;
+					}
+				}
+			}
+			continue;
+		}
+		sap_task_delete( $tid );
+		++$gone;
+	}
+	$c['created']['map']  = $keep;
+	$c['created']['meta'] = array_intersect_key( $meta, $keep );
+	sap_charter_put( $project['id'], $c );
+	if ( $marks ) {
+		sap_charter_mark_prior( sap_project( $project['id'] ), $marks );
+		// Those items left the scope: take them out of the plan too.
+		$c = sap_charter( sap_project( $project['id'] ) );
+		foreach ( $c['plan']['tasks'] as $i => $pt ) {
+			if ( ! isset( $keep[ $pt['id'] ] ) && $pt['items'] && ! array_diff( (array) $pt['items'], array_keys( $marks ) ) ) {
+				unset( $c['plan']['tasks'][ $i ] );
+			}
+		}
+		$c['plan']['tasks'] = array_values( $c['plan']['tasks'] );
+		sap_charter_put( $project['id'], $c );
+	}
+	$r = sap_charter_create( sap_project( $project['id'] ) );
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+	return array( 'n' => $r['n'], 'msg' => sprintf( '%s کار قبلی پاک شد%s و %s کار از برنامه فعلی ساخته شد.', sap_num( $gone ), $keep ? '، ' . sap_num( count( $keep ) ) . ' کار انجام‌شده ماند' : '', sap_num( $r['n'] ) ) );
 }
 
 /**
@@ -830,10 +1102,29 @@ add_action( 'rest_api_init', function () {
 					return array( 'ok' => true, 'msg' => 'شناسنامه پروژه ذخیره شد.' );
 				case 'questions':
 					$q = sap_charter_questions( $p );
-					return is_wp_error( $q ) ? $q : array( 'ok' => true, 'questions' => $q );
+					return is_wp_error( $q ) ? $q : array( 'ok' => true ) + $q;
 				case 'answer':
-					sap_charter_answer( $p, (array) $req->get_param( 'answers' ) );
+					sap_charter_answer( $p, (array) $req->get_param( 'answers' ), (int) $req->get_param( 'round' ) );
+					$prior = array();
+					foreach ( (array) $req->get_param( 'prior' ) as $x ) {
+						$prior[ sanitize_text_field( (string) ( $x['key'] ?? '' ) ) ] = 'گفت‌وگو: ' . sanitize_text_field( (string) ( $x['why'] ?? '' ) );
+					}
+					if ( $prior ) {
+						sap_charter_mark_prior( sap_project( $p['id'] ), $prior );
+					}
 					return array( 'ok' => true, 'msg' => 'جواب‌ها ثبت شد.' );
+				case 'match':
+					return array( 'ok' => true, 'items' => sap_charter_match( $p ) );
+				case 'prior':
+					$marks = array();
+					foreach ( (array) $req->get_param( 'items' ) as $x ) {
+						$marks[ sanitize_text_field( (string) ( $x['key'] ?? '' ) ) ] = sanitize_text_field( (string) ( $x['why'] ?? '' ) );
+					}
+					$n = sap_charter_mark_prior( $p, $marks );
+					return array( 'ok' => true, 'msg' => sprintf( '%s آیتم «قبلاً انجام شده» علامت خورد و در برنامه نمی‌آید.', sap_num( $n ) ) );
+				case 'rebuild':
+					$r = sap_charter_rebuild( $p, (bool) $req->get_param( 'keep' ) );
+					return is_wp_error( $r ) ? $r : array( 'ok' => true ) + $r;
 				case 'plan':
 					$r = sap_charter_plan_step( $p, (int) $req->get_param( 'step' ) );
 					return is_wp_error( $r ) ? $r : array( 'ok' => true ) + $r;
