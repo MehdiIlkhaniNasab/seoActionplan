@@ -66,7 +66,7 @@ foreach ( $projects as $p ) {
 		$alerts[] = array( 'warn', sprintf( 'داده‌های «%s» بیش از یک هفته است بروز نشده.', $p['name'] ), sap_project_url( $pid ), 'همگام‌سازی' );
 	}
 	if ( $last && ! $tasks ) {
-		$alerts[] = array( 'info', sprintf( 'اکشن پلن %s برای «%s» هنوز ساخته نشده (%s یافته باز).', sap_period_label( $period ), $p['name'], sap_num( $counts['total'] ) ), sap_project_url( $pid, 'plan' ), 'ساخت اکشن پلن' );
+		$alerts[] = array( 'info', sprintf( 'اکشن پلن %s برای «%s» هنوز ساخته نشده .', sap_period_label( $period ), $p['name'] ), sap_project_url( $pid, 'plan' ), 'ساخت اکشن پلن' );
 	}
 	if ( $late ) {
 		$alerts[] = array( 'bad', sprintf( '%s کار عقب‌افتاده در «%s».', sap_num( $late ), $p['name'] ), sap_project_url( $pid, 'plan' ), 'مشاهده' );
@@ -113,7 +113,7 @@ endif;
 
 <div class="sap-stats">
 	<div class="sap-stat"><span>پروژه فعال</span><b><?php echo esc_html( sap_num( count( $projects ) ) ); ?></b></div>
-	<div class="sap-stat"><span>یافته باز در صندوق‌ها</span><b><?php echo esc_html( sap_num( $open_all ) ); ?></b></div>
+	<div class="sap-stat"><span>مشکل فنی باز</span><b><?php echo esc_html( sap_num( $open_all ) ); ?></b></div>
 	<div class="sap-stat"><span>پیشرفت کارهای این ماه</span><b><?php echo esc_html( sap_num( $done_n ) ); ?><small> / <?php echo esc_html( sap_num( $live_n ) ); ?></small></b>
 		<div class="sap-progress"><i style="width:<?php echo esc_attr( $live_n ? round( 100 * $done_n / $live_n ) : 0 ); ?>%"></i></div>
 	</div>
@@ -184,7 +184,7 @@ endif;
 				<p class="sap-card-focus"><?php echo sap_icon( 'target', 14 ); // phpcs:ignore ?><?php echo esc_html( implode( '، ', wp_list_pluck( $fcs, 'name' ) ) ); ?></p>
 			<?php endif; ?>
 			<div class="sap-mini-stats">
-				<span><b><?php echo esc_html( sap_num( $c['counts']['total'] ) ); ?></b>یافته باز</span>
+				<span><b><?php echo esc_html( sap_num( $c['counts']['total'] ) ); ?></b>مشکل فنی</span>
 				<span><b><?php echo esc_html( sap_num( $c['done'] ) . '/' . sap_num( $c['live'] ) ); ?></b>کار این ماه</span>
 				<?php if ( $c['late'] ) : ?><span class="is-bad"><b><?php echo esc_html( sap_num( $c['late'] ) ); ?></b>عقب‌افتاده</span><?php endif; ?>
 			</div>
@@ -192,7 +192,7 @@ endif;
 			<div class="sap-card-foot">
 				<small class="sap-muted"><?php echo $c['last'] ? 'بروزرسانی: ' . esc_html( sap_jdate( $c['last'], 'day' ) ) : 'همگام‌سازی نشده'; ?></small>
 				<span class="sap-card-links">
-					<a href="<?php echo esc_url( sap_project_url( $p['id'], 'findings' ) ); ?>">یافته‌ها</a>
+					<a href="<?php echo esc_url( sap_project_url( $p['id'], 'updates' ) ); ?>">آپدیت محتوا</a>
 					<a href="<?php echo esc_url( sap_project_url( $p['id'], 'plan' ) ); ?>">اکشن پلن</a>
 				</span>
 			</div>

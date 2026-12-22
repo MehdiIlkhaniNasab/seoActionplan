@@ -102,7 +102,7 @@ $ctx   = sap_keymap_rules_ctx( $project );
 <section class="sap-panel sap-keymap-intro">
 	<div class="sap-keymap-head">
 		<div>
-			<h2><?php echo sap_icon( 'research' ); // phpcs:ignore ?>نقشه کلمات: هر صفحه صاحب کدام کلمه است؟</h2>
+			<h2><?php echo sap_icon( 'research' ); // phpcs:ignore ?>نقشه محتوایی: هر صفحه صاحب کدام کلمه است؟</h2>
 			<p class="sap-muted">قوانین سخت‌گیرانه: هر کلمه فقط <b>یک صاحب</b> دارد؛ کلمه عمومی مال دسته‌بندی، برند و برچسب است، کلمه اطلاعاتی مال مقاله، و محصول فقط نام خودش را می‌گیرد. صفحاتی مثل تماس با ما یا قوانین «بدون کلمه» می‌مانند و صفحات بی‌بازدید و بی‌کلمه پیشنهاد هرس (410 یا 301) می‌گیرند. «تناسب» نشان می‌دهد کلمه چقدر واقعاً مال همین صفحه است.</p>
 		</div>
 		<div class="sap-actions">
@@ -112,7 +112,7 @@ $ctx   = sap_keymap_rules_ctx( $project );
 	</div>
 	<?php $kh = sap_keymap_health( $project ); ?>
 	<?php if ( null !== $kh['score'] ) : ?>
-		<p class="sap-km-health"><b class="<?php echo $kh['score'] >= 85 ? 'sap-ok' : ( $kh['score'] >= 60 ? '' : 'sap-bad' ); ?>">سلامت نقشه کلمات: <?php echo esc_html( sap_num( $kh['score'] ) ); ?></b> · <?php echo esc_html( sprintf( '%s از %s صفحه مهم تعیین‌تکلیف شده (%s با کلمه کلیدی) · %s کلمه با دو صاحب · %s تداخل رتبه · %s صفحه در صف هرس', sap_num( $kh['decided'] ), sap_num( $kh['important'] ), sap_num( $kh['with_kw'] ), sap_num( $kh['dup'] ), sap_num( $kh['rank'] ), sap_num( $kh['prune'] ) ) ); ?></p>
+		<p class="sap-km-health"><b class="<?php echo $kh['score'] >= 85 ? 'sap-ok' : ( $kh['score'] >= 60 ? '' : 'sap-bad' ); ?>">سلامت نقشه محتوایی: <?php echo esc_html( sap_num( $kh['score'] ) ); ?></b> · <?php echo esc_html( sprintf( '%s از %s صفحه مهم تعیین‌تکلیف شده (%s با کلمه کلیدی) · %s کلمه با دو صاحب · %s تداخل رتبه · %s صفحه در صف هرس', sap_num( $kh['decided'] ), sap_num( $kh['important'] ), sap_num( $kh['with_kw'] ), sap_num( $kh['dup'] ), sap_num( $kh['rank'] ), sap_num( $kh['prune'] ) ) ); ?></p>
 	<?php endif; ?>
 	<?php if ( ! $inv_on ) : ?>
 		<p class="sap-alert is-warn">فهرست وردپرس گرفته نشده؛ فقط صفحاتی که در سرچ کنسول نمایش دارند دیده می‌شوند و نوع آن‌ها از آدرس حدس زده می‌شود. در <a href="<?php echo esc_url( sap_project_url( $pid, 'audit' ) ); ?>">تحلیل محتوا</a> «دریافت فهرست کامل از وردپرس» را بزنید.</p>

@@ -230,10 +230,11 @@ function sap_ss_advise( $project ) {
 		}
 	}
 	$signals = array();
-	foreach ( sap_findings_active( $pid, 200 ) as $f ) {
-		if ( in_array( $f['detector'], array( 'striking', 'kw_unowned', 'rank_drop', 'cl_no_page', 'decay', 'worse_than' ), true ) ) {
-			$signals[] = array( $f['detector'], $f['title'], $f['keyword'] );
-		}
+	foreach ( sap_signals( $ctx, array( 'kw_unowned', 'cl_no_page' ) ) as $f ) {
+		$signals[] = array( $f['detector'], $f['title'], $f['keyword'] ?? '' );
+	}
+	foreach ( sap_upd_for_ai( $pid, 25 ) as $u ) {
+		$signals[] = array( 'update', $u['title'] . ' — ' . $u['play'], $u['keyword'] );
 	}
 	$compared = array_keys( (array) ( $ctx['ss_compare']['competitors'] ?? array() ) );
 	$input    = array(

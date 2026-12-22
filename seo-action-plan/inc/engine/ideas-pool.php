@@ -213,45 +213,5 @@ function sap_ideas_pool( $project ) {
 		unset( $t );
 	}
 	sap_dataset_put( $pid, 'ideas_pool', $pool, array( 'blog' => count( $pool['blog'] ), 'landing' => count( $pool['landing'] ) ) );
-	sap_pool_to_proposals( $project, $pool );
 	return $pool;
-}
-
-/**
- * Landing-page opportunities and «optimize the existing page» become proposals.
- */
-function sap_pool_to_proposals( $project, $pool ) {
-	$types = sap_content_types();
-	$items = array();
-	foreach ( array_slice( $pool['landing'], 0, 15 ) as $t ) {
-		$sec     = array_map( function ( $s ) {
-			return $s[0];
-		}, $t['secondary'] );
-		$items[] = array(
-			'key'      => 'landing:' . sap_kw_core( $t['keyword'] ),
-			'title'    => sprintf( 'فرصت صفحه %s برای «%s»', $types[ $t['target'] ] ?? 'فرود', $t['keyword'] ),
-			'detail'   => sprintf( "نیت این کلمه خرید است و باید با صفحه %s هدف گرفته شود، نه مقاله بلاگ. هیچ صفحه‌ای در نقشه کلمات آن را هدف نگرفته است.\n%s%s", $types[ $t['target'] ] ?? '', implode( ' · ', $t['evidence'] ), $sec ? "\nکلمات هم‌خانواده: " . implode( '، ', $sec ) : '' ),
-			'context'  => 'content_new',
-			'keyword'  => $t['keyword'],
-			'priority' => $t['volume'] >= 500 || $t['impr'] >= 300 ? 'high' : 'medium',
-			'effort'   => 3,
-			'section'  => 'landing',
-			'kind'     => 'landing',
-		);
-	}
-	foreach ( array_slice( $pool['optimize'], 0, 15 ) as $c ) {
-		$items[] = array(
-			'key'      => 'opt:' . sap_kw_core( $c['keyword'] ),
-			'title'    => sprintf( 'هدف‌گیری «%s» در صفحه «%s» (جایگاه %s)', $c['keyword'], $c['title'] ?: sap_short_url( $c['page'], 40 ), sap_num( $c['pos'], 1 ) ),
-			'detail'   => 'این کلمه را صفحه‌ای از سایت در جایگاه ۶ تا ۲۰ دارد و موضوعش با همان صفحه یکی است؛ به‌جای محتوای جدید (که کنیبال می‌سازد) آن را به کلمات فرعی همین صفحه اضافه کنید و بخشی برایش بنویسید. ' . implode( ' · ', $c['evidence'] ),
-			'context'  => 'content_update',
-			'url'      => $c['page'],
-			'keyword'  => $c['keyword'],
-			'priority' => $c['impr'] >= 200 ? 'high' : 'medium',
-			'effort'   => 1,
-			'section'  => 'optimize',
-			'kind'     => 'optimize',
-		);
-	}
-	return sap_proposals_put( $project, 'pool', $items );
 }

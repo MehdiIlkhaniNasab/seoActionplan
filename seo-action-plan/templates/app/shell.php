@@ -80,11 +80,9 @@ $link     = function ( $key, $url, $icon, $label, $badge = 0 ) use ( $nav ) {
 				<p class="sap-nav-h">پروژه‌ها</p>
 				<?php
 				foreach ( $projects as $p ) :
-					$open = sap_findings_counts( $p['id'] )['total'];
 					?>
 					<a class="sap-nav-project <?php echo $cur_pid === $p['id'] ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $p['id'] ) ); ?>">
-						<i class="sap-dot"></i><span><?php echo esc_html( $p['name'] ); ?></span><?php echo $open ? '<em>' . esc_html( sap_num( $open ) ) . '</em>' : ''; ?>
-					</a>
+						<i class="sap-dot"></i><span><?php echo esc_html( $p['name'] ); ?></span>					</a>
 				<?php endforeach; ?>
 				<a class="sap-nav-add <?php echo 'new' === $nav ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_url( 'new' ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?><span>پروژه جدید</span></a>
 				<p class="sap-nav-h">ابزار</p>

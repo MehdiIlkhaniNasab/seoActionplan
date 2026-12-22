@@ -2,6 +2,8 @@
 /**
  * AI layer: turns the project's data and rule-based findings into a diagnosis and
  * a concrete monthly action plan, and writes ready-to-use deliverables for tasks.
+ * Facts come from two places: technical findings (rules) and the update strategy of
+ * the keyword map (content).
  *
  * The rules (detectors) stay the source of facts; the model reads a compact brief
  * of those facts and decides what matters, in what order, and exactly what to do.
@@ -49,7 +51,8 @@ function sap_ai_brief( $project ) {
 		'content_sheet' => null,
 		'clusters'     => null,
 		'rank_tracker' => null,
-		'findings'     => array(),
+		'findings'     => array(), // Technical problems.
+		'updates'      => array(), // Pages of the keyword map worth updating, with their play.
 		'this_month'   => array(),
 	);
 	foreach ( sap_focuses( $pid, true ) as $f ) {
@@ -144,6 +147,7 @@ function sap_ai_brief( $project ) {
 			$brief['findings'][ count( $brief['findings'] ) - 1 ]['expert_note'] = implode( ' / ', $notes );
 		}
 	}
+	$brief['updates'] = sap_upd_for_ai( $pid, 14 );
 	foreach ( sap_tasks( array( 'project_id' => $pid, 'period' => $period ) ) as $t ) {
 		$brief['this_month'][] = array( 'title' => $t['title'], 'status' => $t['status'] );
 	}
@@ -329,10 +333,9 @@ function sap_ai_task_assist( $task ) {
 			}
 		}
 		// What the staged analysis already concluded about this page.
-		foreach ( (array) ( sap_dataset_payload( $project['id'], 'ai_content' )['pages'] ?? array() ) as $cp ) {
-			if ( sap_norm_url( $cp['url'] ) === sap_norm_url( sap_short_url( $task['url'], 200 ) ) || false !== strpos( $task['url'], trim( $cp['url'], '/' ) ) ) {
-				$related['content_analysis'] = $cp;
-			}
+		$up = sap_upd_cards( $project['id'] )[ $k ] ?? null;
+		if ( $up ) {
+			$related['update_strategy'] = array( 'play' => $up['play'], 'why' => $up['why'], 'brief' => $up['brief'] );
 		}
 		foreach ( (array) ( sap_dataset_payload( $project['id'], 'ai_links' )['links'] ?? array() ) as $l ) {
 			$path = trim( sap_short_url( $task['url'], 200 ), '/' );
@@ -587,7 +590,6 @@ function sap_ai_stages() {
 		),
 		'cannibal'  => array(
 			'label'  => 'کنیبالیزیشن هوشمند',
-			'model'  => 'light',
 			'tokens' => 3000,
 			'batch'  => array( 'in' => 'candidates', 'out' => 'items', 'size' => 10 ),
 			'schema' => sap_ai_obj( array( 'items' => array( 'type' => 'array', 'items' => sap_ai_obj( array(
@@ -602,32 +604,13 @@ function sap_ai_stages() {
 				'- کوئری برند یا ناوبری (نام سایت/برند) که صفحه اصلی و فروشگاه/دسته را نشان می‌دهد، کنیبال نیست (not_cannibal).',
 				'- اگر نیت صفحات متفاوت است (مثلاً مقاله راهنما در برابر صفحه دسته فروش) و هر کدام نقش خود را دارند، معمولاً کنیبال نیست مگر جایگاه هر دو را پایین نگه داشته باشد.',
 				'- کنیبال واقعی (real): دو صفحه با نیت یکسان که نمایش و جایگاه را بین خود تقسیم کرده‌اند. صفحه اصلی را در primary_url و اقدام دقیق (ادغام، تمایز محتوا، کنونیکال، لینک داخلی با انکر، ریدایرکت) را در action بنویس.',
-				'- primary_keyword هر صفحه کلمه‌ای است که آن صفحه برایش ساخته شده (نقشه کلمات). اگر کوئری کلمه اصلی هیچ‌کدام نیست یا کلی‌تر از کلمه اصلی صفحه است (مثل «کفی» برای صفحه «کفی ورزشی»)، این نمایش جانبی/دابل ریزالت است، نه کنیبال (not_cannibal) — مگر اینکه صفحه اشتباه بالاتر از صاحب کلمه باشد.',
+				'- primary_keyword هر صفحه کلمه‌ای است که آن صفحه برایش ساخته شده (نقشه محتوایی). اگر کوئری کلمه اصلی هیچ‌کدام نیست یا کلی‌تر از کلمه اصلی صفحه است (مثل «کفی» برای صفحه «کفی ورزشی»)، این نمایش جانبی/دابل ریزالت است، نه کنیبال (not_cannibal) — مگر اینکه صفحه اشتباه بالاتر از صاحب کلمه باشد.',
 				'- اگر مطمئن نیستی check بگذار و دلیل را بنویس.',
-			) ),
-		),
-		'content'   => array(
-			'label'  => 'صفحات و محتوا',
-			'tokens' => 5000,
-			'batch'  => array( 'in' => 'pages', 'out' => 'pages', 'size' => 3 ),
-			'schema' => sap_ai_obj( array( 'pages' => array( 'type' => 'array', 'items' => sap_ai_obj( array(
-				'url'            => $str,
-				'diagnosis'      => $str,
-				'title'          => array( 'type' => 'string', 'description' => 'تایتل پیشنهادی یا رشته خالی اگر فعلی خوب است' ),
-				'meta'           => array( 'type' => 'string', 'description' => 'متای پیشنهادی یا رشته خالی' ),
-				'missing_topics' => $arr,
-				'faq'            => $arr,
-				'actions'        => $arr,
-			) ) ) ) ),
-			'task'   => implode( "\n", array(
-				'این صفحات مهم سایت با کوئری‌های واقعی سرچ کنسول (کوئری، جایگاه، نمایش، CTR%)، تیترها، اسکیما و بخشی از متن اصلی‌شان آمده‌اند.',
-				'برای هر صفحه: تشخیص کوتاه (چرا رتبه/CTR بهتر نیست)، تایتل و متای پیشنهادی فقط اگر لازم است (بر اساس کوئری‌های واقعی؛ تایتل حداکثر ۶۰ کاراکتر)، موضوعات و زیرعنوان‌هایی که در متن نیست ولی کوئری‌ها نشان می‌دهند کاربر دنبالش است، تا ۵ سوال FAQ مرتبط، و اقدامات مشخص محتوایی.',
-				'کلی‌گویی نکن؛ به کوئری و متن واقعی استناد کن.',
 			) ),
 		),
 		'links'     => array(
 			'label'  => 'لینک‌سازی داخلی',
-			'model'  => 'light',
+			'model'  => 'auto',
 			'tokens' => 4000,
 			'schema' => sap_ai_obj( array( 'links' => array( 'type' => 'array', 'items' => sap_ai_obj( array(
 				'source_url' => $str,
@@ -648,15 +631,16 @@ function sap_ai_stages() {
 			'schema' => sap_ai_obj( array( 'issues' => array( 'type' => 'array', 'items' => sap_ai_obj( array(
 				'area'     => array( 'type' => 'string', 'enum' => array( 'crawl', 'index', 'sitemap', 'robots', 'schema', 'cwv', 'pages', 'onpage' ) ),
 				'priority' => array( 'type' => 'string', 'enum' => array( 'high', 'medium', 'low' ) ),
-				'title'    => $str,
-				'detail'   => $str,
-				'fix'      => array( 'type' => 'string', 'description' => 'راه‌حل گام‌به‌گام دقیق (Rank Math / وردپرس / ووکامرس)' ),
-				'urls'     => $arr,
+				'title'    => array( 'type' => 'string', 'description' => 'مشکل در یک جمله ساده، بدون آدرس' ),
+				'detail'   => array( 'type' => 'string', 'description' => 'یک یا دو جمله: چرا مهم است. بدون آدرس و بدون مراحل' ),
+				'steps'    => $arr + array( 'description' => '۲ تا ۵ قدم رفع؛ هر قدم یک کار با مسیر منوی دقیق وردپرس / رنک‌مث / ووکامرس' ),
+				'urls'     => $arr + array( 'description' => 'آدرس کامل صفحات درگیر، هر کدام جدا' ),
 			) ) ) ) ),
 			'task'   => implode( "\n", array(
 				'وضعیت تکنیکال سایت آمده: کدهای وضعیت خزش، ایرادهای شناسایی‌شده با تعداد، سایت‌مپ‌های سرچ کنسول و نتیجه بررسی فایل‌های سایت‌مپ (صفحات مهم جامانده، آدرس‌های خراب)، robots.txt (قوانین و مسیرهای مسدود)، وضعیت ایندکس صفحات مهم از URL Inspection، اسکیمای هر صفحه کلیدی (نوع‌ها و خطاهای JSON-LD) و Core Web Vitals موبایل (داده واقعی کاربران CrUX و امتیاز آزمایشگاهی).',
-					'مثل یک متخصص سئو تکنیکال حرفه‌ای بخش به بخش (sitemap، robots، cwv، schema، index، pages، crawl) بررسی کن؛ هر مشکل را در area درست بگذار و اگر بخشی سالم است چیزی برایش ننویس.',
-				'مهم‌ترین مشکلات تکنیکال را با اولویت، شرح، راه‌حل گام‌به‌گام و آدرس‌های نمونه بنویس. برای اسکیما مشخص کن کدام نوع‌ها برای هر نوع صفحه لازم است و نیست (Product و Offer برای محصول، BreadcrumbList، Article برای مقاله، Organization برای سایت). برای CWV علت محتمل و راه‌حل عملی بنویس.',
+				'مثل یک متخصص سئو تکنیکال حرفه‌ای بخش به بخش (sitemap، robots، cwv، schema، index، pages، crawl) بررسی کن؛ هر مشکل را در area درست بگذار و اگر بخشی سالم است چیزی برایش ننویس.',
+				'مخاطب کسی است که باید مشکل را در پیشخوان وردپرس رفع کند، نه متخصص فنی: ساده و کامل بنویس. آدرس‌ها را فقط در urls بگذار، نه وسط جمله.',
+				'مهم‌ترین مشکلات تکنیکال را با اولویت، دلیل اهمیت، قدم‌های رفع و همه آدرس‌های درگیر بنویس. برای اسکیما مشخص کن کدام نوع‌ها برای هر نوع صفحه لازم است و نیست (Product و Offer برای محصول، BreadcrumbList، Article برای مقاله، Organization برای سایت). برای CWV علت محتمل و راه‌حل عملی بنویس.',
 				'مشکلات کم‌اثر را حذف کن؛ حداکثر ۱۲ مورد.',
 			) ),
 		),
@@ -730,7 +714,7 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 			foreach ( (array) ( $ctx['gsc_pages']['prev'] ?? array() ) as $r ) {
 				$prev[] = $r;
 			}
-			$fcount = array();
+			$fcount = array(); // Technical problems of each focus.
 			foreach ( sap_findings_active( $pid ) as $f ) {
 				$fcount[ $f['focus_id'] ] = ( $fcount[ $f['focus_id'] ] ?? 0 ) + 1;
 			}
@@ -783,10 +767,7 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 
 		case 'cannibal':
 			$items = array();
-			foreach ( sap_findings_active( $pid, 500 ) as $f ) {
-				if ( 'cannibal' !== $f['detector'] || count( $items ) >= 25 ) {
-					continue;
-				}
+			foreach ( array_slice( sap_signals( $ctx, array( 'cannibal' ) ), 0, 25 ) as $f ) {
 				$pages = array();
 				foreach ( (array) ( $f['evidence']['items'] ?? array() ) as $it ) {
 					$facts   = sap_ai_page_facts( $ctx, $it['url'] ?? '' );
@@ -796,25 +777,6 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 				$items[] = array( 'query' => $f['keyword'], 'pages' => $pages );
 			}
 			return $items ? array( 'site' => sap_project_domain( $project ), 'brand_terms' => $project['brand_terms'], 'candidates' => $items ) : null;
-
-		case 'content':
-			$urls = array();
-			foreach ( $ctx['focuses'] as $f ) {
-				foreach ( $ctx['page_impr'] as $k => $impr ) {
-					if ( isset( $ctx['pages'][ $k ] ) && sap_url_matches( $ctx['page_url'][ $k ], $f['url_patterns'] ) ) {
-						$urls[ $k ] = $impr;
-					}
-				}
-			}
-			arsort( $urls );
-			$all = array_intersect_key( $ctx['page_impr'], $ctx['pages'] );
-			arsort( $all );
-			$pick = array_slice( array_keys( $urls + $all ), 0, 12 );
-			$out  = array();
-			foreach ( $pick as $k ) {
-				$out[] = sap_ai_page_facts( $ctx, $ctx['page_url'][ $k ] ?? $ctx['pages'][ $k ]['url'], 2500 );
-			}
-			return $out ? array( 'site' => sap_project_domain( $project ), 'focuses' => wp_list_pluck( $ctx['focuses'], 'name' ), 'pages' => $out ) : null;
 
 		case 'links':
 			if ( count( $ctx['pages'] ) < 2 ) {
@@ -827,9 +789,12 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 					$targets[ sap_norm_url( $pillar ) ] = $pillar;
 				}
 			}
-			foreach ( sap_findings_active( $pid ) as $f ) {
-				if ( in_array( $f['detector'], array( 'striking', 'weak_links', 'cl_wrong_page', 'cl_target_none' ), true ) && $f['url'] && count( $targets ) < 10 ) {
-					$targets[ sap_norm_url( $f['url'] ) ] = $f['url'];
+			// Pages of the update strategy first (they are being pushed up), then weakly linked ones.
+			foreach ( array_merge( array_column( sap_upd_cards( $pid ), 'url' ), array_column( array_filter( sap_findings_active( $pid ), function ( $f ) {
+				return 'weak_links' === $f['detector'];
+			} ), 'url' ) ) as $u ) {
+				if ( '' !== (string) $u && count( $targets ) < 12 ) {
+					$targets[ sap_norm_url( $u ) ] = $u;
 				}
 			}
 			if ( ! $targets ) {
@@ -860,7 +825,7 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 		case 'technical':
 			$issues = array();
 			foreach ( sap_findings_active( $pid ) as $f ) {
-				if ( in_array( $f['context'], array( 'technical', 'onpage' ), true ) ) {
+				if ( 'offpage' !== $f['context'] ) {
 					$issues[] = array( $f['title'], array_slice( array_column( array_filter( (array) ( $f['evidence']['items'] ?? array() ), 'is_array' ), 'page' ), 0, 5 ) );
 				}
 			}
@@ -898,7 +863,7 @@ function sap_ai_stage_input( $project, $stage, $ctx ) {
 			}
 			unset( $f );
 			$brief['findings'] = array_slice( $brief['findings'], 0, 30 );
-			foreach ( array( 'cannibal', 'content', 'links', 'technical' ) as $st ) {
+			foreach ( array( 'cannibal', 'links', 'technical' ) as $st ) {
 				$d = sap_dataset_payload( $pid, 'ai_' . $st );
 				if ( $d ) {
 					unset( $d['summary_line'] );
@@ -1012,7 +977,7 @@ function sap_ai_plan_parts() {
 	return array(
 		'diagnosis' => array( 'label' => 'تشخیص وضعیت پروژه', 'areas' => array(), 'stages' => array(), 'share' => 0, 'max' => 0 ),
 		'technical' => array( 'label' => 'کارهای تکنیکال', 'areas' => array( 'technical' ), 'stages' => array( 'technical' ), 'share' => 0.25, 'max' => 5 ),
-		'content'   => array( 'label' => 'بهینه‌سازی و آپدیت محتوا', 'areas' => array( 'content_update', 'onpage', 'cro', 'research' ), 'stages' => array( 'content', 'cannibal' ), 'share' => 0.4, 'max' => 6 ),
+		'content'   => array( 'label' => 'بهینه‌سازی و آپدیت محتوا', 'areas' => array( 'content_update', 'onpage', 'cro', 'research' ), 'stages' => array( 'cannibal' ), 'share' => 0.4, 'max' => 6 ),
 		'growth'    => array( 'label' => 'لینک داخلی، محتوای جدید و اعتبار', 'areas' => array( 'internal_links', 'content_new', 'offpage', 'management' ), 'stages' => array( 'links' ), 'share' => 0.35, 'max' => 5 ),
 	);
 }
@@ -1047,14 +1012,16 @@ function sap_ai_plan_run_parts( $project, $input, $hash, $key, $def ) {
 		$schema['required'] = array_values( array_diff( $schema['required'], array( 'plan' ) ) );
 		$data   = $base + array( 'findings' => array_map( function ( $f ) {
 			return array( $f['area'], $f['title'], $f['focus'] );
-		}, (array) ( $input['findings'] ?? array() ) ) );
-		foreach ( array( 'cannibal', 'content', 'links', 'technical' ) as $st ) {
+		}, (array) ( $input['findings'] ?? array() ) ), 'updates' => array_map( function ( $u ) {
+			return array_intersect_key( $u, array_flip( array( 'title', 'keyword', 'play', 'now', 'goal', 'gain' ) ) );
+		}, (array) ( $input['updates'] ?? array() ) ) );
+		foreach ( array( 'cannibal', 'links', 'technical' ) as $st ) {
 			if ( ! empty( $input[ 'stage_' . $st ]['summary'] ) ) {
 				$data[ 'stage_' . $st ] = $input[ 'stage_' . $st ]['summary'];
 			}
 		}
 		$task   = implode( "\n", array(
-			'داده‌های پروژه سئو در JSON زیر است: خلاصه سرچ کنسول، Focusها و یافته‌ها (حوزه، عنوان، Focus).',
+			'داده‌های پروژه سئو در JSON زیر است: خلاصه سرچ کنسول، Focusها، مشکلات تکنیکال (حوزه، عنوان، Focus) و صفحاتی که در نقشه محتوایی برای آپدیت انتخاب شده‌اند (updates).',
 			'وضعیت پروژه را تشخیص بده (summary با عدد)، سلامت هر حوزه را نمره ۰ تا ۱۰۰ بده (health)، برای هر Focus یک بینش کلیدی بنویس و نقاط قوت (wins) و ریسک‌ها (risks) را کوتاه فهرست کن. کار و تسک ننویس.',
 		) );
 		$tokens = 2500;
@@ -1064,6 +1031,9 @@ function sap_ai_plan_run_parts( $project, $input, $hash, $key, $def ) {
 		$data['findings'] = array_values( array_filter( (array) ( $input['findings'] ?? array() ), function ( $f ) use ( $part ) {
 			return in_array( $f['area'], $part['areas'], true );
 		} ) );
+		if ( 'content' === $name && ! empty( $input['updates'] ) ) {
+			$data['updates'] = $input['updates'];
+		}
 		foreach ( $part['stages'] as $st ) {
 			if ( isset( $input[ 'stage_' . $st ] ) ) {
 				$data[ 'stage_' . $st ] = $input[ 'stage_' . $st ];
@@ -1081,7 +1051,8 @@ function sap_ai_plan_run_parts( $project, $input, $hash, $key, $def ) {
 		}
 		$hours = max( 2, round( $cap * $part['share'] ) );
 		$task  = implode( "\n", array(
-			'داده‌های پروژه سئو در JSON زیر است: خلاصه سرچ کنسول، Focusها، یافته‌های قوانین (findings با id) و نتیجه تحلیل تخصصی همین حوزه.',
+			'داده‌های پروژه سئو در JSON زیر است: خلاصه سرچ کنسول، Focusها، مشکلات تکنیکال (findings با id)، استراتژی آپدیت صفحات نقشه محتوایی (updates: صفحه، کلمه هدف، استراتژی، جایگاه فعلی و هدف، کلیک قابل‌کسب و کارها) و نتیجه تحلیل تخصصی همین حوزه.',
+			'content' === $name ? 'کارهای محتوا را فقط از صفحات updates انتخاب کن و با همان استراتژی و کارها هماهنگ بمان؛ برای هر صفحه یک کار و آدرس کامل همان صفحه را در url بگذار.' : '',
 			'هر جا expert_note آمده، نظر خود متخصص سئو است؛ آن را رعایت کن. impact_feedback نتیجه سنجیده‌شده اقدامات قبلی همین سایت است: نوع کارهایی که رشد آورده‌اند اولویت بگیرند و کارهایی که نتیجه نداده‌اند با روش بهتر یا اصلاح‌شده پیشنهاد شوند.',
 			sprintf( 'فقط کارهای حوزه «%s» را برای اکشن پلن این ماه بنویس: حداکثر %s کار مشخص در سقف حدود %s ساعت، مرتب‌شده بر اساس اثر روی Focus و هدف، با هفته پیشنهادی ۱ تا ۴.', $part['label'], sap_num( $part['max'] ), sap_num( $hours ) ),
 			'فقط کارهای عملی، مشخص و پراثر: کاری که مبهم است، بیش از ۸ ساعت طول می‌کشد، به منابع بیرون از دسترس تیم سئو نیاز دارد یا اثرش کم است ننویس. هر کار باید به یک صفحه یا گروه مشخص و هدف (Focus) وصل باشد. چند اقدام روی یک صفحه یک کار است با چک‌لیست، نه چند کار.',
@@ -1198,11 +1169,8 @@ function sap_ai_stage_postprocess( $project, $stage, $res, $input ) {
 				) );
 				++$n;
 			}
-			// Strict ownership / page-type rules, then re-run the detectors with the new map.
-			sap_keymap_enforce( $project );
-			$run = sap_run_detectors( $project );
-			sap_findings_sync( $project['id'], $run['findings'], $run['ran'] );
-			return array( 'pages' => array(), 'count' => $n, 'summary_line' => sprintf( 'کلمه اصلی %s صفحه تشخیص داده شد؛ در تب «نقشه کلمات» بررسی و تأیید کنید.', sap_num( $n ) ) );
+			sap_keymap_enforce( $project ); // Strict ownership / page-type rules.
+			return array( 'pages' => array(), 'count' => $n, 'summary_line' => sprintf( 'کلمه اصلی %s صفحه تشخیص داده شد؛ در تب «نقشه محتوایی» بررسی و تأیید کنید.', sap_num( $n ) ) );
 
 		case 'focus':
 			$by_ref = array();
@@ -1232,62 +1200,24 @@ function sap_ai_stage_postprocess( $project, $stage, $res, $input ) {
 
 		case 'cannibal':
 			$items = array();
-			$by_q  = array();
-			foreach ( sap_findings( $project['id'], array( 'status' => '', 'limit' => 2000 ) ) as $f ) {
-				if ( 'cannibal' === $f['detector'] ) {
-					$by_q[ sap_kw_key( $f['keyword'] ) ] = $f;
-				}
-			}
-			$dismissed = 0;
-			$real      = 0;
+			$real  = 0;
 			foreach ( $list( $res['items'] ?? array() ) as $i ) {
-				$i = wp_parse_args( $i, array( 'query' => '', 'verdict' => 'check', 'reason' => '', 'primary_url' => '', 'action' => '' ) );
-				$items[] = $i;
-				$f       = $by_q[ sap_kw_key( $i['query'] ) ] ?? null;
-				if ( ! $f ) {
-					continue;
-				}
-				global $wpdb;
-				$ev           = $f['evidence'];
-				$ev['ai']     = array( 'verdict' => $i['verdict'], 'reason' => $i['reason'], 'action' => $i['action'] );
-				$upd          = array( 'evidence' => wp_json_encode( $ev ) );
-				if ( 'not_cannibal' === $i['verdict'] && 'open' === $f['status'] ) {
-					$upd['status'] = 'dismissed';
-					++$dismissed;
-				} elseif ( 'real' === $i['verdict'] ) {
-					$upd['detail'] = "تحلیل هوشمند: {$i['reason']}\nاقدام: {$i['action']}" . ( $i['primary_url'] ? "\nصفحه اصلی: {$i['primary_url']}" : '' );
-					++$real;
-				}
-				$wpdb->update( sap_table( 'findings' ), $upd, array( 'id' => $f['id'] ) );
+				$items[] = $i = wp_parse_args( $i, array( 'query' => '', 'verdict' => 'check', 'reason' => '', 'primary_url' => '', 'action' => '' ) ); // phpcs:ignore
+				$real   += 'real' === $i['verdict'] ? 1 : 0;
 			}
-			return array( 'items' => $items, 'summary_line' => sprintf( '%s کنیبال واقعی، %s مورد کنیبال نبود و از صندوق ورودی حذف شد.', sap_num( $real ), sap_num( $dismissed ) ) );
-
-		case 'content':
-			$pages = array();
-			foreach ( $list( $res['pages'] ?? array() ) as $p ) {
-				$p                   = wp_parse_args( $p, array( 'url' => '', 'diagnosis' => '', 'title' => '', 'meta' => '', 'missing_topics' => array(), 'faq' => array(), 'actions' => array() ) );
-				$p['missing_topics'] = $strs( $p['missing_topics'] );
-				$p['faq']            = $strs( $p['faq'] );
-				$p['actions']        = $strs( $p['actions'] );
-				$pages[]             = $p;
-			}
-			sap_content_ai_to_proposals( $project, $pages );
-			return array( 'pages' => $pages, 'summary_line' => sprintf( 'تحلیل محتوای %s صفحه کلیدی (تایتل/متای پیشنهادی، موضوعات جاافتاده، FAQ) — در تب «سئو محتوا» برای تأیید.', sap_num( count( $pages ) ) ) );
+			// The update strategy reads the real ones as its «یکی‌کردن صفحات رقیب» play.
+			return array( 'items' => $items, 'summary_line' => sprintf( '%s کنیبال واقعی در بین %s مورد مشکوک؛ در آپدیت محتوا لحاظ می‌شود.', sap_num( $real ), sap_num( count( $items ) ) ) );
 
 		case 'links':
-			$links = array();
-			foreach ( $list( $res['links'] ?? array() ) as $l ) {
-				$links[] = wp_parse_args( $l, array( 'source_url' => '', 'target_url' => '', 'anchor' => '', 'placement' => '', 'reason' => '' ) );
-			}
-			sap_links_ai_to_proposals( $project, $links );
-			return array( 'links' => $links, 'summary_line' => sprintf( '%s پیشنهاد لینک داخلی با انکر و محل قرارگیری (در تب «سئو محتوا» برای تأیید).', sap_num( count( $links ) ) ) );
+			$links = sap_links_clean( $project, $list( $res['links'] ?? array() ) );
+			return array( 'links' => $links, 'summary_line' => sprintf( '%s لینک داخلی با انکر و محل قرارگیری؛ آماده اعمال در «اتوماسیون سایت».', sap_num( count( $links ) ) ) );
 
 		case 'technical':
 			$issues = array();
 			foreach ( $list( $res['issues'] ?? array() ) as $i ) {
-				$i         = wp_parse_args( $i, array( 'area' => 'crawl', 'priority' => 'medium', 'title' => '', 'detail' => '', 'fix' => '', 'urls' => array() ) );
+				$i         = wp_parse_args( $i, array( 'area' => 'crawl', 'priority' => 'medium', 'title' => '', 'detail' => '', 'steps' => array(), 'urls' => array() ) );
 				// Models sometimes answer a text field with a list: keep everything as text.
-				foreach ( array( 'area', 'priority', 'title', 'detail', 'fix' ) as $fld ) {
+				foreach ( array( 'area', 'priority', 'title', 'detail' ) as $fld ) {
 					$i[ $fld ] = is_array( $i[ $fld ] ) ? implode( "\n", array_filter( array_map( function ( $x ) {
 						return is_scalar( $x ) ? (string) $x : '';
 					}, $i[ $fld ] ) ) ) : (string) $i[ $fld ];

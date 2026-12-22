@@ -21,7 +21,6 @@ $q      = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) 
 $filter = isset( $_GET['f'] ) ? sanitize_key( $_GET['f'] ) : '';
 $sort   = isset( $_GET['sort'] ) ? sanitize_key( $_GET['sort'] ) : 'impr';
 $pg     = max( 1, isset( $_GET['pg'] ) ? absint( $_GET['pg'] ) : 1 );
-$view   = isset( $_GET['view'] ) && 'plan' === $_GET['view'] ? 'plan' : 'pages';
 // phpcs:enable
 if ( ! $group ) {
 	foreach ( $groups as $g => $def ) {
@@ -38,9 +37,6 @@ $types   = sap_content_types();
 $period  = sap_period_current();
 $inv_ds  = sap_dataset( $pid, 'site_inventory' );
 $site_ok = sap_site_connected( $project );
-$labels  = array_map( function ( $d ) {
-	return $d[0];
-}, $groups ) + array( 'links' => 'لینک داخلی', 'landing' => 'فرصت صفحه جدید', 'optimize' => 'بهینه‌سازی صفحه فعلی' );
 
 // Stats of the group.
 $st = array( 'total' => count( $all ), 'impr' => 0, 'zero' => 0, 'nokw' => 0, 'weak' => 0, 'noidx' => 0, 'score' => 0 );
@@ -95,18 +91,11 @@ $pages = max( 1, (int) ceil( count( $rows ) / $per ) );
 $pg    = min( $pg, $pages );
 $shown = array_slice( $rows, ( $pg - 1 ) * $per, $per );
 $args  = array_filter( array( 'group' => $group, 'q' => $q, 'f' => $filter, 'sort' => 'impr' !== $sort ? $sort : '' ) );
-$here  = sap_project_url( $pid, 'audit', $args + ( $pg > 1 ? array( 'pg' => $pg ) : array() ) + ( 'plan' === $view ? array( 'view' => 'plan' ) : array() ) );
-// Proposals of this type, one card per page, and the rest (links, keyword opportunities…).
-$props  = sap_proposals( $pid, 'content', array( 'section' => $group ) );
-$others = sap_proposals( $pid, 'content', array( 'filter' => function ( $f ) use ( $groups ) {
-	return ! isset( $groups[ $f['evidence']['section'] ?? '' ] ) && ! sap_tech_section_of( $f );
-} ) );
-$by_page = sap_proposals_by_page( $props );
 ?>
 <section class="sap-panel sap-pillar-head">
 	<div class="sap-pillar-intro">
 		<h2><?php echo sap_icon( 'log' ); // phpcs:ignore ?>تحلیل محتوا بر اساس نوع صفحه</h2>
-		<p class="sap-muted">فهرست کامل محتوای سایت مستقیم از وردپرس خوانده می‌شود (نوشته‌ها، برگه‌ها، محصولات، دسته و برچسب مقالات و محصولات، برندها) و با آدرس هر صفحه به داده سرچ کنسول و نقشه کلمات وصل می‌شود. هر صفحه با چک‌لیست مخصوص نوعش و از دید Focus و فروش/لید بررسی می‌شود؛ اقدامات بعد از تأیید شما وارد اکشن پلن می‌شوند.</p>
+		<p class="sap-muted">همه صفحات سایت از وردپرس، کنار داده سرچ کنسول و نقشه محتوایی. روی نام هر صفحه بزنید تا وضعیت کامل و تحلیل آن باز شود.</p>
 		<div class="sap-inv-status <?php echo $inv_ds ? 'is-ok' : 'is-off'; ?>">
 			<?php if ( $inv_ds ) : ?>
 				<?php echo sap_icon( 'check', 16 ); // phpcs:ignore ?>
@@ -120,13 +109,13 @@ $by_page = sap_proposals_by_page( $props );
 				<button type="button" class="sap-btn is-small <?php echo $inv_ds ? 'is-ghost' : 'is-primary'; ?>" data-sap-step="site_inventory,keymap" data-project="<?php echo esc_attr( $pid ); ?>" data-force><?php echo sap_icon( 'refresh', 14 ); // phpcs:ignore ?><?php echo $inv_ds ? 'بروزرسانی فهرست' : 'دریافت فهرست کامل از وردپرس'; ?></button>
 			<?php endif; ?>
 		</div>
-		<?php if ( ! empty( $GLOBALS['sap_content_hidden'][ $pid ] ) ) : ?><p class="sap-small sap-muted"><?php echo esc_html( sap_num( $GLOBALS['sap_content_hidden'][ $pid ] ) ); ?> آدرس ریدایرکت‌شده، حذف‌شده از وردپرس، خطادار در خزش یا هرس‌شده در نقشه کلمات در این فهرست نمی‌آید.</p><?php endif; ?>
+		<?php if ( ! empty( $GLOBALS['sap_content_hidden'][ $pid ] ) ) : ?><p class="sap-small sap-muted"><?php echo esc_html( sap_num( $GLOBALS['sap_content_hidden'][ $pid ] ) ); ?> آدرس ریدایرکت‌شده، حذف‌شده از وردپرس، خطادار در خزش یا هرس‌شده در نقشه محتوایی در این فهرست نمی‌آید.</p><?php endif; ?>
 		<p class="sap-small sap-muted">هر صفحه را در جدول زیر با «تحلیل» بررسی کنید؛ صفحه‌هایی که آپدیت لازم دارند در تب <a href="<?php echo esc_url( sap_project_url( $pid, 'updates' ) ); ?>">آپدیت محتوا</a> اولویت‌بندی و به تقویم اضافه می‌شوند.</p>
 		<details class="sap-audit-adv">
 			<summary>ابزارهای پیشرفته</summary>
 			<div class="sap-audit-adv-row">
 				<button type="button" class="sap-btn is-small is-soft" data-sap-step="audit_<?php echo esc_attr( $group ); ?>" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() || ! $all ); ?>><?php echo sap_icon( 'spark', 14 ); // phpcs:ignore ?>تحلیل گروهی <?php echo esc_html( sap_num( min( 15, count( $all ) ) ) ); ?> صفحه پربازدید</button>
-				<span class="sap-small sap-muted">به‌جای تحلیل تک‌تک، ۱۵ صفحه پربازدید «<?php echo esc_html( $groups[ $group ][0] ); ?>» را یکجا با هوش مصنوعی تحلیل می‌کند و اقدامات را در «پیشنهادها» می‌گذارد (هزینه هوش مصنوعی بیشتری دارد).</span>
+				<span class="sap-small sap-muted">به‌جای تحلیل تک‌تک، ۱۵ صفحه پربازدید «<?php echo esc_html( $groups[ $group ][0] ); ?>» را یکجا با هوش مصنوعی تحلیل می‌کند (هزینه هوش مصنوعی بیشتری دارد).</span>
 			</div>
 			<div class="sap-audit-adv-row">
 				<button type="button" class="sap-btn is-small is-soft" data-sap-cluster-sheet="<?php echo esc_attr( $pid ); ?>" <?php disabled( ! $project['sheet_id'] ); ?>>نوشتن کلاسترینگ در شیت</button>
@@ -142,14 +131,9 @@ $by_page = sap_proposals_by_page( $props );
 	<?php endforeach; ?>
 </nav>
 
-<nav class="sap-seg sap-audit-views" aria-label="نمایش">
-	<a class="<?php echo 'pages' === $view ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $pid, 'audit', array( 'group' => $group ) ) ); ?>"><?php echo sap_icon( 'log', 14 ); // phpcs:ignore ?>فهرست صفحات <small><?php echo esc_html( sap_num( count( $all ) ) ); ?></small></a>
-	<a class="<?php echo 'plan' === $view ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $pid, 'audit', array( 'group' => $group, 'view' => 'plan' ) ) ); ?>"><?php echo sap_icon( 'inbox', 14 ); // phpcs:ignore ?>پیشنهادهای در انتظار تأیید <small><?php echo esc_html( sap_num( count( $by_page ) ) ); ?> صفحه<?php echo $others ? ' + ' . esc_html( sap_num( count( $others ) ) ) : ''; ?></small></a>
-</nav>
-
-<?php if ( 'pages' === $view && ! $all ) : ?>
+<?php if ( ! $all ) : ?>
 	<div class="sap-empty"><p>صفحه‌ای از نوع «<?php echo esc_html( $groups[ $group ][0] ); ?>» پیدا نشد.<?php echo $inv_ds ? '' : ' فهرست کامل وردپرس را بگیرید تا همه صفحات این نوع (حتی بدون نمایش در گوگل) بیایند.'; ?></p></div>
-<?php elseif ( 'pages' === $view ) : ?>
+<?php else : ?>
 	<div class="sap-audit-stats">
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'audit', array( 'group' => $group ) ) ); ?>" class="<?php echo '' === $filter ? 'is-active' : ''; ?>"><b><?php echo esc_html( sap_num( $st['total'] ) ); ?></b><span>کل صفحات</span></a>
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'audit', array( 'group' => $group, 'f' => 'zero' ) ) ); ?>" class="<?php echo 'zero' === $filter ? 'is-active' : ''; ?> <?php echo $st['zero'] ? 'is-warn' : ''; ?>"><b><?php echo esc_html( sap_num( $st['zero'] ) ); ?></b><span>بدون نمایش در گوگل</span></a>
@@ -200,7 +184,7 @@ $by_page = sap_proposals_by_page( $props );
 							</td>
 							<td class="sap-audit-kw">
 								<?php if ( '' !== $r['kw'] ) : ?>
-									<b class="sap-audit-kwtxt" title="<?php echo esc_attr( $r['kw'] ); ?>"><?php echo esc_html( $r['kw'] ); ?></b><?php if ( 'seo' === $r['kw_src'] ) : ?> <small class="sap-chip" title="کلمه کانونی افزونه سئو؛ در نقشه کلمات نیست">افزونه سئو</small><?php endif; ?>
+									<b class="sap-audit-kwtxt" title="<?php echo esc_attr( $r['kw'] ); ?>"><?php echo esc_html( $r['kw'] ); ?></b><?php if ( 'seo' === $r['kw_src'] ) : ?> <small class="sap-chip" title="کلمه کانونی افزونه سئو؛ در نقشه محتوایی نیست">افزونه سئو</small><?php endif; ?>
 								<?php else : ?>
 									<span class="sap-muted">بدون کلمه</span>
 								<?php endif; ?>
@@ -258,25 +242,3 @@ $by_page = sap_proposals_by_page( $props );
 		<div class="sap-sheet-body" data-sap-audit-body></div>
 	</aside>
 </div>
-
-<?php if ( 'plan' === $view ) : ?>
-<div id="proposals">
-<?php
-sap_view( 'page-proposals', array(
-	'project' => $project,
-	'pages'   => $by_page,
-	'group'   => $group,
-	'title'   => 'پیشنهادهای «' . $groups[ $group ][0] . '» — هر صفحه یک کارت',
-	'here'    => $here,
-) );
-sap_view( 'proposals', array(
-	'project'  => $project,
-	'items'    => $others,
-	'title'    => 'سایر پیشنهادهای محتوا (لینک داخلی، فرصت کلمات، قوانین خودکار)',
-	'here'     => $here,
-	'sections' => $labels,
-	'empty'    => 'موردی نیست.',
-) );
-?>
-</div>
-<?php endif; ?>

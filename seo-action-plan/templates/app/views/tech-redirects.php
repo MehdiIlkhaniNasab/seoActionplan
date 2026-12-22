@@ -13,7 +13,8 @@ defined( 'ABSPATH' ) || exit;
 $pid   = $project['id'];
 $audit = sap_redirect_audit( $project );
 $post  = esc_url( admin_url( 'admin-post.php' ) );
-$keys  = 'links' === $mode ? array( 'broken', 'links_to_redirect' ) : array( 'chains', 'dead_end', 'temp', 'hides_live', 'bad_target', 'no_target', 'to_home', 'gone', 'hits_404', 'in_google' );
+// Problems are listed below with their pages and steps; here only what is good to know.
+$keys  = 'links' === $mode ? array() : array( 'no_target', 'gone', 'in_google' );
 $sev   = array( 'bad' => array( 'is-bad', 'مهم' ), 'warn' => array( 'is-warn', 'بهبود' ), 'info' => array( 'is-info', 'اطلاع' ) );
 $plug  = array( 'rank_math' => 'رنک‌مث', 'redirection' => 'Redirection', 'yoast' => 'یوآست' );
 $code  = function ( $c ) {
@@ -40,22 +41,20 @@ $code  = function ( $c ) {
 	<?php endif; ?>
 
 	<?php
-	$shown = 0;
 	foreach ( $keys as $gk ) :
 		$g = $audit['groups'][ $gk ] ?? null;
 		if ( ! $g ) {
 			continue;
 		}
-		++$shown;
 		$items = (array) $g['items'];
 		?>
-		<details class="sap-redir-group is-<?php echo esc_attr( $g['sev'] ); ?>" <?php echo $shown <= 2 && 'info' !== $g['sev'] ? 'open' : ''; ?>>
+		<details class="sap-redir-group is-<?php echo esc_attr( $g['sev'] ); ?>" >
 			<summary>
 				<span class="sap-chip <?php echo esc_attr( $sev[ $g['sev'] ][0] ); ?>"><?php echo esc_html( $sev[ $g['sev'] ][1] ); ?></span>
 				<b><?php echo esc_html( $g['title'] ); ?></b>
 				<?php if ( $items ) : ?><span class="sap-redir-n"><?php echo esc_html( sap_num( count( $items ) ) ); ?></span><?php endif; ?>
 			</summary>
-			<p class="sap-redir-why"><?php echo esc_html( $g['why'] ); ?></p>
+			<div class="sap-redir-why"><?php echo sap_steps_html( $g['why'] ); // phpcs:ignore ?></div>
 			<?php if ( $items ) : ?>
 				<ul class="sap-redir-list">
 					<?php foreach ( array_slice( $items, 0, 60 ) as $i => $it ) : ?>
@@ -92,7 +91,4 @@ $code  = function ( $c ) {
 			<?php endif; ?>
 		</details>
 	<?php endforeach; ?>
-	<?php if ( ! $shown ) : ?>
-		<p class="sap-empty-good"><?php echo $audit['have']['crawl'] || $audit['have']['site'] ? '✓ مشکلی در این بخش پیدا نشد.' : 'هنوز داده‌ای برای این بخش نیست.'; ?></p>
-	<?php endif; ?>
 </div>

@@ -14,7 +14,6 @@ $get   = function ( $key ) use ( $pid ) {
 	return sap_dataset( $pid, $key );
 };
 $can   = $get( 'ai_cannibal' );
-$con   = null; // Page-by-page content analysis was removed (0.20).
 $lnk   = $get( 'ai_links' );
 $tec   = $get( 'ai_technical' );
 $cwv   = $get( 'cwv' );
@@ -26,11 +25,11 @@ $copy  = '<button type="button" class="sap-icon-btn" data-sap-copy-target title=
 $prio  = array( 'high' => 'اولویت بالا', 'medium' => 'اولویت متوسط', 'low' => 'اولویت کم' );
 $areas = array( 'crawl' => 'خزش', 'index' => 'ایندکس', 'sitemap' => 'سایت‌مپ', 'schema' => 'اسکیما', 'cwv' => 'سرعت (CWV)', 'onpage' => 'سئو داخلی' );
 ?>
-<?php if ( ! $can && ! $con && ! $lnk && ! $tec ) : ?>
+<?php if ( ! $can && ! $lnk && ! $tec ) : ?>
 	<div class="sap-empty">
 		<?php echo sap_icon( 'spark', 32 ); // phpcs:ignore ?>
 		<h2>هنوز تحلیل هوشمندی انجام نشده</h2>
-		<p><?php echo sap_ai_connected() ? '«تحلیل کامل» را بزنید؛ تحلیل در پنج مرحله (کنیبالیزیشن، محتوا، لینک داخلی، تکنیکال، جمع‌بندی) انجام می‌شود.' : 'اول در تنظیمات، هوش مصنوعی را متصل کنید.'; ?></p>
+		<p><?php echo sap_ai_connected() ? '«تحلیل کامل» را بزنید؛ کنیبالیزیشن، لینک داخلی و تکنیکال با هم بررسی می‌شوند.' : 'اول در تنظیمات، هوش مصنوعی را متصل کنید.'; ?></p>
 		<?php if ( sap_ai_connected() ) : ?>
 			<button type="button" class="sap-btn is-primary" data-sap-sync="<?php echo esc_attr( $pid ); ?>"><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>تحلیل کامل</button>
 		<?php else : ?>

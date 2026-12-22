@@ -52,7 +52,7 @@ $from_comp = $pool ? count( array_filter( (array) $pool['blog'], function ( $t )
 			<button type="button" class="sap-btn is-soft" data-sap-step="ss_compare" data-project="<?php echo esc_attr( $pid ); ?>" <?php disabled( ! sap_ss_connected() ); ?>>مقایسه با رقبا در سئو سیگنال (<?php echo esc_html( sap_num( 4 * min( 3, count( $comps ) ) ) ); ?> واحد؛ کش ۲۵ روزه)</button>
 			<button type="button" class="sap-btn is-primary" data-sap-ideas-gen="<?php echo esc_attr( $pid ); ?>" data-source="competitors" <?php disabled( ! sap_ai_connected() || ! $cmp ); ?>><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>ایده مقاله از گپ رقبا</button>
 		</div>
-		<p class="sap-small sap-muted">ایده‌ها فقط از کلماتی ساخته می‌شوند که رقبا رتبه دارند، سایت شما در آن‌ها رتبه ۱ تا ۵ ندارد، در نقشه کلمات/تقویم هدف‌گیری نشده‌اند و نیتشان اطلاعاتی یا مقایسه‌ای است؛ کلمات خرید به‌صورت «فرصت صفحه دسته/محصول» در پیشنهادهای محتوا می‌آیند.<?php echo $pool ? ' الان ' . esc_html( sap_num( $from_comp ) ) . ' موضوع مقاله از گپ رقبا آماده است.' : ''; ?></p>
+		<p class="sap-small sap-muted">ایده‌ها فقط از کلماتی ساخته می‌شوند که رقبا رتبه دارند، سایت شما در آن‌ها رتبه ۱ تا ۵ ندارد، در نقشه محتوایی/تقویم هدف‌گیری نشده‌اند و نیتشان اطلاعاتی یا مقایسه‌ای است؛ کلمات خرید به‌صورت «فرصت صفحه دسته/محصول» در پیشنهادهای محتوا می‌آیند.<?php echo $pool ? ' الان ' . esc_html( sap_num( $from_comp ) ) . ' موضوع مقاله از گپ رقبا آماده است.' : ''; ?></p>
 	<?php endif; ?>
 </section>
 

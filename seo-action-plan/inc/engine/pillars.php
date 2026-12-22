@@ -2,8 +2,9 @@
 /**
  * The three pillars of SEO (technical, content, off-page) and «proposals».
  *
- * A proposal is an actionable suggestion — from a rule (finding) or from an AI
- * analysis — that waits for the specialist's approval. Approving it turns it
+ * A proposal is an actionable suggestion of the technical or off-page pillar —
+ * from a rule (finding) or from an AI analysis — that waits for the specialist's
+ * approval (content work comes from the update strategy instead). Approving it turns it
  * into a task of the chosen month (GTD «clarify»); dismissing it keeps it out
  * of future suggestions. AI suggestions are stored as findings with detector
  * "ai_<source>", so they share the inbox, scoring, focus weight and the
@@ -41,7 +42,7 @@ function sap_pillar_of_context( $context ) {
  * Store an AI analysis' suggestions as proposals (replacing that source's old
  * open ones; approved / dismissed ones keep their status).
  *
- * @param string $source  e.g. tech, audit_product, links, offpage.
+ * @param string $source  tech or offpage.
  * @param array  $items   [key, title, detail, context, url, keyword, priority (high|medium|low),
  *                         effort (hours), section, deliverable, steps[], kind].
  * @return int Proposals stored.
@@ -51,7 +52,7 @@ function sap_proposals_put( $project, $source, $items ) {
 	$sev      = array( 'high' => 80, 'medium' => 55, 'low' => 30 );
 	$findings = array();
 	foreach ( $items as $i ) {
-		$i = wp_parse_args( $i, array( 'key' => '', 'title' => '', 'detail' => '', 'context' => 'content_update', 'url' => '', 'keyword' => '', 'priority' => 'medium', 'effort' => 1, 'section' => '', 'deliverable' => '', 'steps' => array(), 'kind' => '', 'meta' => array() ) );
+		$i = wp_parse_args( $i, array( 'key' => '', 'title' => '', 'detail' => '', 'context' => 'content_update', 'url' => '', 'keyword' => '', 'priority' => 'medium', 'effort' => 1, 'section' => '', 'deliverable' => '', 'steps' => array(), 'kind' => '', 'meta' => array(), 'pages' => array() ) );
 		if ( '' === trim( (string) $i['title'] ) ) {
 			continue;
 		}
@@ -65,11 +66,6 @@ function sap_proposals_put( $project, $source, $items ) {
 			continue;
 		}
 		list( $fid, $w ) = sap_focus_match( $fc, (string) $i['url'], (string) $i['keyword'] );
-		// Off-focus work is not proposed (site-wide technical health, high priority and audits
-		// you started yourself for a page type aside).
-		if ( $fc && ! $fid && 'high' !== $i['priority'] && 'technical' !== $i['context'] && 0 !== strpos( $source, 'audit_' ) && 'offpage' !== $source ) {
-			continue;
-		}
 		// The same page with the same kind of work keeps one stable proposal across runs, however
 		// the AI words it this time (its status — planned, dismissed — sticks).
 		$stable = '' !== (string) $i['url'] ? ( ( $i['kind'] ?: $i['context'] ) . '|' . sap_norm_url( $i['url'] ) ) : ( $i['section'] . '|' . $i['context'] . '|' . sap_title_sig( $i['title'] ) );
@@ -78,7 +74,7 @@ function sap_proposals_put( $project, $source, $items ) {
 			'key'        => $i['key'] ?: md5( $stable ),
 			'context'    => array_key_exists( $i['context'], sap_contexts() ) ? $i['context'] : 'content_update',
 			'title'      => (string) $i['title'],
-			'detail'     => trim( (string) $i['detail'] . ( $i['steps'] ? "\n\nمراحل:\n" . implode( "\n", array_map( function ( $s, $n ) {
+			'detail'     => trim( (string) $i['detail'] . ( $i['steps'] ? "\n" . implode( "\n", array_map( function ( $s, $n ) {
 				return sap_fa( $n + 1 ) . '. ' . $s;
 			}, (array) $i['steps'], array_keys( (array) $i['steps'] ) ) ) : '' ) ),
 			'url'        => (string) $i['url'],
@@ -95,6 +91,9 @@ function sap_proposals_put( $project, $source, $items ) {
 				'deliverable' => (string) $i['deliverable'],
 				'source'      => $source,
 				'meta'        => $i['meta'],
+				'items'       => array_map( function ( $u ) {
+					return array( 'url' => $u );
+				}, array_slice( (array) $i['pages'], 0, 30 ) ),
 			) ),
 		);
 	}
@@ -103,7 +102,7 @@ function sap_proposals_put( $project, $source, $items ) {
 	usort( $findings, function ( $a, $b ) use ( $rank ) {
 		return array( $rank[ $a['severity'] ] ?? 1, $a['effort'] ) <=> array( $rank[ $b['severity'] ] ?? 1, $b['effort'] );
 	} );
-	$findings = array_slice( $findings, 0, (int) apply_filters( 'sap_proposals_cap', 0 === strpos( $source, 'audit_' ) ? 200 : 40, $source ) );
+	$findings = array_slice( $findings, 0, 40 );
 	sap_findings_sync( $project['id'], $findings, array( 'ai_' . $source ) );
 	return count( $findings );
 }
@@ -153,17 +152,6 @@ function sap_proposals( $project_id, $pillar, $args = array() ) {
 }
 
 /**
- * Proposals of a pillar per status: open / planned (approved) / dismissed.
- */
-function sap_proposal_counts( $project_id, $pillar ) {
-	$c = array( 'open' => 0, 'planned' => 0, 'dismissed' => 0 );
-	foreach ( array_keys( $c ) as $st ) {
-		$c[ $st ] = count( sap_proposals( $project_id, $pillar, array( 'status' => $st, 'limit' => 5000 ) ) );
-	}
-	return $c;
-}
-
-/**
  * Convert the AI technical stage answer into proposals.
  */
 function sap_tech_ai_to_proposals( $project, $issues ) {
@@ -171,16 +159,20 @@ function sap_tech_ai_to_proposals( $project, $issues ) {
 	$effort          = array( 'high' => 2, 'medium' => 1, 'low' => 0.5 );
 	$items           = array();
 	foreach ( $issues as $i ) {
+		$urls    = array_values( array_filter( array_map( function ( $u ) use ( $project ) {
+			return sap_full_url( $project, $u );
+		}, (array) $i['urls'] ), 'strlen' ) );
 		$items[] = array(
-			'key'         => md5( $i['area'] . '|' . ( ! empty( $i['urls'][0] ) ? sap_norm_url( $i['urls'][0] ) : sap_title_sig( $i['title'] ) ) ),
-			'title'       => $i['title'],
-			'detail'      => $i['detail'] . ( $i['urls'] ? "\n\nنمونه آدرس‌ها:\n" . implode( "\n", array_slice( $i['urls'], 0, 8 ) ) : '' ),
-			'deliverable' => $i['fix'],
-			'context'     => 'technical',
-			'url'         => $i['urls'][0] ?? '',
-			'priority'    => $i['priority'],
-			'effort'      => $effort[ $i['priority'] ] ?? 1,
-			'section'     => $area_to_section[ $i['area'] ] ?? 'crawl',
+			'key'      => md5( $i['area'] . '|' . ( $urls ? sap_norm_url( $urls[0] ) : sap_title_sig( $i['title'] ) ) ),
+			'title'    => $i['title'],
+			'detail'   => $i['detail'],
+			'steps'    => array_slice( array_values( array_filter( array_map( 'trim', (array) $i['steps'] ), 'strlen' ) ), 0, 6 ),
+			'context'  => 'technical',
+			'url'      => $urls[0] ?? '',
+			'priority' => $i['priority'],
+			'effort'   => $effort[ $i['priority'] ] ?? 1,
+			'section'  => $area_to_section[ $i['area'] ] ?? 'crawl',
+			'pages'    => $urls,
 		);
 	}
 	return sap_proposals_put( $project, 'tech', $items );
@@ -256,56 +248,22 @@ function sap_link_check( $project, $source, $target, $anchor ) {
 }
 
 /**
- * Convert the AI internal-links stage answer into proposals: one per target
- * page, each link with its exact source address, target address and anchor.
- * Self-links, links that already exist and anchors that don't name the target
- * are dropped.
+ * Keep the sound links of the AI internal-links answer: full addresses, one link
+ * per source → target, no self-links, links that already exist or anchors that
+ * do not name the target.
  */
-function sap_links_ai_to_proposals( $project, $links ) {
-	$by_target = array();
-	$dropped   = 0;
+function sap_links_clean( $project, $links ) {
+	$out = array();
 	foreach ( $links as $l ) {
-		if ( empty( $l['target_url'] ) || empty( $l['source_url'] ) ) {
+		$l = wp_parse_args( array_map( 'strval', array_filter( $l, 'is_scalar' ) ), array( 'source_url' => '', 'target_url' => '', 'anchor' => '', 'placement' => '', 'reason' => '' ) );
+		if ( '' === $l['source_url'] || '' === $l['target_url'] ) {
 			continue;
 		}
-		$target = sap_full_url( $project, $l['target_url'] );
-		$source = sap_full_url( $project, $l['source_url'] );
-		if ( '' !== sap_link_check( $project, $source, $target, (string) $l['anchor'] ) ) {
-			++$dropped;
-			continue;
+		$l['source_url'] = sap_full_url( $project, $l['source_url'] );
+		$l['target_url'] = sap_full_url( $project, $l['target_url'] );
+		if ( '' === sap_link_check( $project, $l['source_url'], $l['target_url'], $l['anchor'] ) ) {
+			$out[ sap_norm_url( $l['source_url'] ) . '>' . sap_norm_url( $l['target_url'] ) ] = $l;
 		}
-		$l['target_full'] = $target;
-		$l['source_full'] = $source;
-		$by_target[ sap_norm_url( $target ) ][ sap_norm_url( $source ) ] = $l; // One link per source → target.
 	}
-	update_option( 'sap_links_dropped_' . $project['id'], $dropped, false );
-	$items = array();
-	foreach ( $by_target as $k => $ls ) {
-		$ls     = array_values( $ls );
-		$target = $ls[0]['target_full'];
-		$tname  = sap_page_title( $project['id'], $target ) ?: sap_short_url( $target, 50 );
-		$lines  = array();
-		$rows   = array();
-		foreach ( $ls as $n => $l ) {
-			$sname   = sap_page_title( $project['id'], $l['source_full'] ) ?: sap_short_url( $l['source_full'], 60 );
-			$lines[] = sprintf( "%s. مبدأ: %s\n   %s\n   مقصد: %s\n   انکر: «%s»%s", sap_num( $n + 1 ), $sname, rawurldecode( $l['source_full'] ), rawurldecode( $target ), $l['anchor'], '' !== (string) $l['placement'] ? "\n   محل: " . $l['placement'] : '' );
-			$rows[]  = array( 'page' => $sname, 'url' => $l['source_full'], 'anchor' => $l['anchor'], 'placement' => (string) $l['placement'] );
-		}
-		$tm      = sap_keymap( $project['id'] )[ $k ] ?? null;
-		$items[] = array(
-			'key'         => 'links:' . $k,
-			'title'       => sprintf( '%s لینک داخلی به «%s»%s', sap_num( count( $ls ) ), $tname, $tm && '' !== $tm['primary_kw'] ? ' با انکر «' . $tm['primary_kw'] . '»' : '' ),
-			'detail'      => (string) $ls[0]['reason'],
-			'deliverable' => 'مقصد: ' . $tname . "\n" . rawurldecode( $target ) . "\n\n" . implode( "\n\n", $lines ),
-			'context'     => 'internal_links',
-			'url'         => $target,
-			'keyword'     => $tm ? (string) $tm['primary_kw'] : '',
-			'priority'    => count( $ls ) >= 3 ? 'high' : 'medium',
-			'effort'      => max( 0.25, 0.15 * count( $ls ) ),
-			'section'     => 'links',
-			'kind'        => 'links',
-			'meta'        => array( 'links' => $rows ),
-		);
-	}
-	return sap_proposals_put( $project, 'links', $items );
+	return array_values( $out );
 }

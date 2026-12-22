@@ -34,7 +34,7 @@ $intents = array( 'informational' => 'اطلاعاتی', 'commercial' => 'تحق
 		<?php endif; ?>
 		<form class="sap-serp-form" data-sap-serp-form="<?php echo esc_attr( $pid ); ?>">
 			<label>کلمه کلیدی<input type="text" name="keyword" value="<?php echo esc_attr( $a ? '' : $kw ); ?>" placeholder="مثلاً: کفی طبی" required></label>
-			<label>صفحه ما (اختیاری)<input type="url" name="url" dir="ltr" placeholder="خالی = صفحه صاحب کلمه در نقشه کلمات"></label>
+			<label>صفحه ما (اختیاری)<input type="url" name="url" dir="ltr" placeholder="خالی = صفحه صاحب کلمه در نقشه محتوایی"></label>
 			<button class="sap-btn is-primary" type="submit" <?php disabled( ! sap_serp_ready() ); ?>><?php echo sap_icon( 'research', 16 ); // phpcs:ignore ?>تحلیل ۱۰ نتیجه اول</button>
 		</form>
 		<div class="sap-serp-progress" data-sap-serp-progress hidden><i></i><span></span></div>

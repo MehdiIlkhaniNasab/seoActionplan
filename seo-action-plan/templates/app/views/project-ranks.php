@@ -102,7 +102,7 @@ $fl    = array( '' => 'همه', 'up' => 'صعود ۷ روزه', 'down' => 'نز�
 		</div>
 		<details class="sap-rank-add">
 			<summary>کلمات ردیابی‌شده (<?php echo esc_html( sap_num( count( $rows ) ) ); ?>) — افزودن کلمه</summary>
-			<p class="sap-small sap-muted">به‌طور خودکار ردیابی می‌شوند: کلمات ردیاب سئو سیگنال، کلمات Focusها و کلمه اصلی صفحات دارای نمایش در نقشه کلمات. کلمات دیگر را اینجا اضافه کنید (هر خط یکی):</p>
+			<p class="sap-small sap-muted">به‌طور خودکار ردیابی می‌شوند: کلمات ردیاب سئو سیگنال، کلمات Focusها و کلمه اصلی صفحات دارای نمایش در نقشه محتوایی. کلمات دیگر را اینجا اضافه کنید (هر خط یکی):</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php sap_form_fields( 'sap_rank_keywords', array( 'project_id' => $pid ) ); ?>
 				<textarea name="rank_keywords" rows="3"><?php echo esc_textarea( (string) ( $project['options']['rank_keywords'] ?? '' ) ); ?></textarea>

@@ -494,7 +494,7 @@ add_action( 'rest_api_init', function () {
 		) );
 	};
 	$auto( 'link-preview', function ( $project, $req ) {
-		return sap_link_insert_plan( $project, esc_url_raw( (string) $req->get_param( 'source' ) ), esc_url_raw( (string) $req->get_param( 'target' ) ), sanitize_text_field( (string) $req->get_param( 'anchor' ) ), absint( $req->get_param( 'finding_id' ) ) );
+		return sap_link_insert_plan( $project, esc_url_raw( (string) $req->get_param( 'source' ) ), esc_url_raw( (string) $req->get_param( 'target' ) ), sanitize_text_field( (string) $req->get_param( 'anchor' ) ) );
 	} );
 	$auto( 'schema-preview', function ( $project, $req ) {
 		return sap_schema_plan( $project, esc_url_raw( (string) $req->get_param( 'url' ) ) );
@@ -816,17 +816,6 @@ add_action( 'rest_api_init', function () {
 			return array( 'ok' => true, 'msg' => $msg . sap_calendar_sync_sheet( sap_project( $project['id'] ) ) );
 		} ),
 	) );
-	// One page's chosen actions → one task with the page brief (+ content calendar update).
-	register_rest_route( $ns, '/page-plan/(?P<project>\d+)', array(
-		'methods'             => 'POST',
-		'permission_callback' => 'sap_can',
-		'callback'            => $project_route( function ( $project, $req ) {
-			$url    = esc_url_raw( (string) $req->get_param( 'url' ) );
-			$period = sap_period_sanitize( (string) ( $req->get_param( 'period' ) ?: sap_period_current() ) );
-			$res    = sap_page_plan_commit( $project, $url, (array) $req->get_param( 'ids' ), $period );
-			return is_wp_error( $res ) ? $res : array( 'ok' => true, 'msg' => $res['msg'], 'task_id' => $res['task_id'] );
-		} ),
-	) );
 	register_rest_route( $ns, '/update/(?P<id>\d+)', array(
 		'methods'             => 'POST',
 		'permission_callback' => 'sap_can',
@@ -1046,7 +1035,7 @@ add_action( 'rest_api_init', function () {
 					}
 				}
 				if ( ! $lines ) {
-					return new WP_Error( 'sap_empty', 'صفحه‌ای با وضعیت هرس در نقشه کلمات نیست.', array( 'status' => 400 ) );
+					return new WP_Error( 'sap_empty', 'صفحه‌ای با وضعیت هرس در نقشه محتوایی نیست.', array( 'status' => 400 ) );
 				}
 				$tid = sap_task_save( array(
 					'project_id' => $pid,
@@ -1120,12 +1109,11 @@ add_action( 'rest_api_init', function () {
 					if ( $a['task_id'] && sap_task( $a['task_id'] ) ) {
 						return array( 'ok' => true, 'msg' => 'قبلاً به اکشن پلن اضافه شده' );
 					}
-					$ctx = array( 'uptime' => 'technical', 'ssl' => 'technical', 'index' => 'technical', 'errors' => 'technical', 'robots' => 'technical', 'sitemap' => 'technical', 'cwv' => 'technical', 'changes' => 'technical', 'traffic' => 'research', 'ranks' => 'research', 'radar' => 'research', 'stale' => 'management' );
 					$tid = sap_task_save( array(
 						'project_id' => $a['project_id'],
 						'title'      => 'رسیدگی به هشدار: ' . $a['title'],
 						'notes'      => $a['detail'],
-						'context'    => $ctx[ $a['rule'] ] ?? 'technical',
+						'context'    => 'technical',
 						'status'     => 'next',
 						'period'     => sap_period_current( $a['project_id'] ),
 						'effort'     => 1,
@@ -1144,7 +1132,6 @@ add_action( 'rest_api_init', function () {
 		'methods'             => 'POST',
 		'permission_callback' => 'sap_can',
 		'callback'            => $project_route( function ( $project ) {
-			sap_alerts_run( $project, 'hourly' );
 			$r = sap_step_alerts( $project );
 			return array( 'ok' => true, 'msg' => $r['msg'] );
 		} ),
@@ -1177,7 +1164,7 @@ add_action( 'rest_api_init', function () {
 			$f  = sap_finding( (int) $req['id'] );
 			$do = sanitize_key( $req->get_param( 'do' ) );
 			if ( ! $f ) {
-				return new WP_Error( 'sap_finding', 'یافته پیدا نشد.', array( 'status' => 404 ) );
+				return new WP_Error( 'sap_finding', 'مورد پیدا نشد.', array( 'status' => 404 ) );
 			}
 			$period = sap_period_sanitize( (string) ( $req->get_param( 'period' ) ?: sap_period_current() ) );
 			if ( 'plan' === $do ) {
@@ -1191,16 +1178,10 @@ add_action( 'rest_api_init', function () {
 				$msg = 'رد شد';
 			} elseif ( 'reopen' === $do ) {
 				sap_finding_set_status( $f['id'], 'open' );
-				$msg = 'به صندوق ورودی برگشت';
+				$msg = 'دوباره باز شد';
 			} elseif ( 'resolve' === $do ) {
 				sap_finding_mark_resolved( $f );
 				$msg = 'به‌عنوان حل‌شده ثبت شد؛ تا ۳۰ روز دوباره پیشنهاد نمی‌شود';
-			} elseif ( 'seo_publish' === $do || 'seo_rollback' === $do ) {
-				$res = sap_finding_seo_apply( $f, 'seo_publish' === $do ? 'publish' : 'rollback' );
-				if ( is_wp_error( $res ) ) {
-					return $res;
-				}
-				$msg = $res['msg'];
 			} else {
 				return new WP_Error( 'sap_do', 'عملیات نامعتبر.', array( 'status' => 400 ) );
 			}

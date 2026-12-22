@@ -45,7 +45,7 @@ $run      = $win ? 'powershell -ExecutionPolicy Bypass -File sokan-sf-agent.ps1'
 			<div class="sap-sfw-n">۲</div>
 			<div class="sap-sfw-body">
 				<b>محدوده خزش</b>
-				<p>برای سئو تکنیکال لازم نیست هر بار کل سایت خزش شود. «خزش سریع» فقط صفحات مهم را در حالت List Mode می‌خزد: صفحه اصلی، صفحات Focus، صفحات نقشه کلمات، همه دسته‌ها و برندهای محصول، پربازدیدترین محصولات و مقالات و صفحاتی که در سایت‌مپ جا مانده‌اند. چند دقیقه طول می‌کشد، نه چند ساعت.</p>
+				<p>برای سئو تکنیکال لازم نیست هر بار کل سایت خزش شود. «خزش سریع» فقط صفحات مهم را در حالت List Mode می‌خزد: صفحه اصلی، صفحات Focus، صفحات نقشه محتوایی، همه دسته‌ها و برندهای محصول، پربازدیدترین محصولات و مقالات و صفحاتی که در سایت‌مپ جا مانده‌اند. چند دقیقه طول می‌کشد، نه چند ساعت.</p>
 				<form class="sap-sfw-scope" data-sap-sf-scope>
 					<label class="sap-sfw-opt"><input type="radio" name="mode" value="quick" <?php checked( 'quick', $set['mode'] ); ?>><span><b>خزش سریع (پیشنهادی)</b><small>حداکثر <input type="number" name="limit" min="20" max="5000" step="10" value="<?php echo esc_attr( $set['limit'] ); ?>"> آدرس مهم · الان <?php echo esc_html( sap_num( $n_imp ) ); ?> آدرس آماده است</small></span></label>
 					<label class="sap-sfw-opt"><input type="radio" name="mode" value="full" <?php checked( 'full', $set['mode'] ); ?>><span><b>خزش کامل سایت</b><small>لازمه تحلیل کامل لینک داخلی (لینک‌های داخل متن، صفحات بدون لینک، لینک‌های شکسته با صفحه مبدا و زنجیره ریدایرکت)؛ ماهی یک بار کافی است (در سایت بزرگ طولانی است). خزش سریع فقط همان آدرس‌ها را می‌خواند.</small></span></label>

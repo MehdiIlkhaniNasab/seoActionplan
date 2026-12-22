@@ -14,7 +14,7 @@ $graph = sap_keyword_graph( $project );
 $st    = $graph['stats'];
 ?>
 <?php if ( ! $st['pages'] ) : ?>
-	<div class="sap-empty"><?php echo sap_icon( 'link', 32 ); // phpcs:ignore ?><p>گراف بعد از ساخته شدن نقشه کلمات نمایش داده می‌شود. «تحلیل کامل» را بزنید.</p></div>
+	<div class="sap-empty"><?php echo sap_icon( 'link', 32 ); // phpcs:ignore ?><p>گراف بعد از ساخته شدن نقشه محتوایی نمایش داده می‌شود. «تحلیل کامل» را بزنید.</p></div>
 	<?php
 	return;
 endif;

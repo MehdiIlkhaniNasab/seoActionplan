@@ -1,6 +1,9 @@
 <?php
 /**
- * Findings engine: rule-based detectors over the project's datasets.
+ * Rule engine over the project's datasets.
+ *
+ * Only technical problems are stored as findings (sap_detectors()); content work
+ * comes from the update strategy of the keyword map (update-strategies.php).
  *
  * Every detector reads the analysis context and returns findings:
  *   detector, key (stable id), context (work area), title, detail, url, keyword,
@@ -15,30 +18,11 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Detector registry: id => [label, required datasets].
+ * Detector registry (technical only): id => [label, required datasets].
  */
 function sap_detectors() {
 	return array(
-		'striking'       => array( 'کلمات نزدیک صفحه اول (Striking Distance)', array( 'gsc_qp' ) ),
-		'low_ctr'        => array( 'CTR پایین در صفحه اول', array( 'gsc_qp' ) ),
-		'cannibal'       => array( 'کنیبالیزیشن', array( 'gsc_qp' ) ),
-		'kw_conflict'    => array( 'دو صفحه با کلمه اصلی یکسان (نقشه کلمات)', array( 'keymap' ) ),
-		'kw_unowned'     => array( 'کلمه پرنمایش بدون صفحه اختصاصی', array( 'gsc_qp', 'keymap' ) ),
-		'kw_rank_mismatch' => array( 'صفحه دیگری برای کلمه هدف رتبه بهتری دارد (احتمال کنیبال)', array( 'gsc_qp', 'keymap' ) ),
-		'anchor_mismatch'  => array( 'انکر لینک داخلی با کلمه صفحه دیگری', array( 'pages', 'keymap' ) ),
-		'decay'          => array( 'افت ترافیک صفحات', array( 'gsc_pages' ) ),
 		'sitemaps'       => array( 'سلامت سایت‌مپ‌ها', array( 'gsc_sitemaps' ) ),
-		'cal_todo'       => array( 'محتوای منتشرنشده تقویم', array( 'sheet_calendar' ) ),
-		'cal_update'     => array( 'محتوای نیازمند آپدیت (شیت)', array( 'sheet_calendar' ) ),
-		'cal_under'      => array( 'مقالات منتشرشده کم‌بازده', array( 'sheet_calendar', 'gsc_qp' ) ),
-		'cal_related'    => array( 'کلمات هم‌کانسپت بدون رتبه', array( 'sheet_calendar', 'gsc_qp' ) ),
-		'cl_no_page'     => array( 'کلمات کلاستر بدون صفحه', array( 'sheet_clusters', 'gsc_qp' ) ),
-		'cl_wrong_page'  => array( 'رتبه با صفحه اشتباه', array( 'sheet_clusters', 'gsc_qp' ) ),
-		'cl_target_none' => array( 'صفحه هدف بدون رتبه', array( 'sheet_clusters', 'gsc_qp' ) ),
-		'rank_drop'      => array( 'افت رتبه (ردیاب رتبه)', array( 'ss_rank' ) ),
-		'gap'            => array( 'گپ کلمات با رقبا', array( 'ss_compare' ) ),
-		'worse_than'     => array( 'کلماتی که رقیب بهتر رتبه دارد', array( 'ss_compare' ) ),
-		'faq'            => array( 'ایده FAQ از سوالات کاربران', array( 'ss_questions' ) ),
 		'crawl_4xx'      => array( 'خطای 4xx', array( 'crawl' ) ),
 		'crawl_5xx'      => array( 'خطای 5xx', array( 'crawl' ) ),
 		'crawl_3xx'      => array( 'ریدایرکت‌های داخلی', array( 'crawl' ) ),
@@ -50,18 +34,35 @@ function sap_detectors() {
 		'redirect_manager' => array( 'قوانین افزونه ریدایرکت (رنک‌مث)', array( 'site_redirects' ) ),
 		'hits_404'       => array( '404 با بازدید (مانیتور 404)', array( 'site_redirects' ) ),
 		'crawl_meta'     => array( 'تایتل / متا / H1', array( 'crawl' ) ),
-		'kw_title'       => array( 'کلمه اصلی در تایتل نیست', array( 'crawl', 'gsc_qp' ) ),
-		'thin'           => array( 'محتوای کم‌حجم', array( 'crawl', 'gsc_qp' ) ),
 		'weak_links'     => array( 'لینک داخلی ضعیف', array( 'crawl', 'gsc_qp' ) ),
 		'noindex_impr'   => array( 'صفحات غیرقابل‌ایندکس با نمایش', array( 'crawl', 'gsc_qp' ) ),
 		'slow'           => array( 'پاسخ کند سرور', array( 'crawl', 'gsc_qp' ) ),
 		'schema'         => array( 'اسکیمای جاافتاده یا خراب', array( 'pages' ) ),
-		'img_alt'        => array( 'تصاویر بدون Alt', array( 'pages' ) ),
 		'cwv'            => array( 'Core Web Vitals ضعیف', array( 'cwv' ) ),
 		'robots'         => array( 'robots.txt', array( 'robots' ) ),
 		'sitemap_check'  => array( 'بررسی فایل سایت‌مپ', array( 'sitemap_check' ) ),
 		'index_inspect'  => array( 'ایندکس صفحات مهم (URL Inspection)', array( 'gsc_inspect' ) ),
 	);
+}
+
+/**
+ * Content signals: computed when an analysis asks for them, never stored.
+ *
+ * @param string[] $ids cannibal | kw_unowned | cl_no_page | gap.
+ * @return array[] Detector output with 'detector' set.
+ */
+function sap_signals( $ctx, $ids ) {
+	$need = array( 'cannibal' => array( 'gsc_qp' ), 'kw_unowned' => array( 'gsc_qp', 'keymap' ), 'cl_no_page' => array( 'sheet_clusters', 'gsc_qp' ), 'gap' => array( 'ss_compare' ) );
+	$out  = array();
+	foreach ( $ids as $id ) {
+		if ( ! isset( $need[ $id ] ) || array_diff( $need[ $id ], array_keys( array_filter( $ctx['have'] ) ) ) ) {
+			continue;
+		}
+		foreach ( (array) call_user_func( 'sap_detect_' . $id, $ctx ) as $f ) {
+			$out[] = array( 'detector' => $id ) + $f;
+		}
+	}
+	return $out;
 }
 
 /**
@@ -260,95 +261,6 @@ function sap_run_detectors( $project ) {
  * ------------------------------------------------------------------------- */
 
 /**
- * Queries ranking 4–20 with real impressions, grouped per page.
- */
-function sap_detect_striking( $ctx ) {
-	$min   = (int) $ctx['settings']['min_impressions'];
-	$pages = array();
-	foreach ( $ctx['gsc_qp']['rows'] as $r ) {
-		if ( $r['position'] < 4 || $r['position'] > 20 || $r['impressions'] < $min || sap_is_brand( $r['query'], $ctx['project'] ) ) {
-			continue;
-		}
-		$pages[ sap_norm_url( $r['page'] ) ][] = $r;
-	}
-	$out = array();
-	foreach ( $pages as $p => $rows ) {
-		$rows   = sap_sort( $rows, 'impressions' );
-		$impact = 0;
-		foreach ( $rows as $r ) {
-			$impact += $r['impressions'] * max( 0, sap_ctr_expected( 3 ) - $r['ctr'] );
-		}
-		$url   = $ctx['page_url'][ $p ];
-		$items = array();
-		foreach ( array_slice( $rows, 0, 12 ) as $r ) {
-			$items[] = array( 'q' => $r['query'], 'pos' => round( $r['position'], 1 ), 'impr' => $r['impressions'], 'clicks' => $r['clicks'] );
-		}
-		$out[] = array(
-			'key'        => $p,
-			'context'    => 'content_update',
-			'title'      => sprintf( 'بهینه‌سازی %s برای %s کلمه نزدیک صفحه اول', '«' . sap_ctx_title( $ctx, $url ) . '»', sap_num( count( $rows ) ) ),
-			'detail'     => 'این کلمات در جایگاه ۴ تا ۲۰ هستند و نمایش واقعی دارند. با افزودن کلمه به H2 و متن، پاسخ کامل‌تر به نیت جستجو، FAQ مرتبط و چند لینک داخلی با انکر همین کلمات، می‌توانند به رتبه‌های ۱ تا ۳ برسند.',
-			'url'        => $url,
-			'keyword'    => $rows[0]['query'],
-			'evidence'   => array( 'cols' => array( 'q' => 'کوئری', 'pos' => 'جایگاه', 'impr' => 'نمایش', 'clicks' => 'کلیک' ), 'items' => $items ),
-			'impact'     => $impact,
-			'confidence' => 0.7,
-			'effort'     => count( $rows ) > 5 ? 3 : 2,
-		);
-	}
-	return array_slice( sap_sort( $out, 'impact' ), 0, 60 );
-}
-
-/**
- * Page-one queries whose CTR is far below the expected curve → title/meta rewrite.
- */
-function sap_detect_low_ctr( $ctx ) {
-	$min   = (int) $ctx['settings']['ctr_min_impressions'];
-	$pages = array();
-	foreach ( $ctx['gsc_qp']['rows'] as $r ) {
-		if ( $r['position'] > 6 || $r['impressions'] < $min || sap_is_brand( $r['query'], $ctx['project'] ) ) {
-			continue;
-		}
-		$exp = sap_ctr_expected( $r['position'] );
-		if ( $r['ctr'] < $exp * 0.5 ) {
-			$r['exp']                              = $exp;
-			$pages[ sap_norm_url( $r['page'] ) ][] = $r;
-		}
-	}
-	$out = array();
-	foreach ( $pages as $p => $rows ) {
-		$rows   = sap_sort( $rows, 'impressions' );
-		$impact = 0;
-		$items  = array();
-		foreach ( $rows as $r ) {
-			$impact += $r['impressions'] * ( $r['exp'] - $r['ctr'] );
-			if ( count( $items ) < 10 ) {
-				$items[] = array( 'q' => $r['query'], 'pos' => round( $r['position'], 1 ), 'ctr' => sap_pct( $r['ctr'] ), 'exp' => sap_pct( $r['exp'] ), 'impr' => $r['impressions'] );
-			}
-		}
-		$url    = $ctx['page_url'][ $p ];
-		$crawl  = $ctx['crawl_by_url'][ $p ] ?? null;
-		$detail = 'این صفحه در صفحه اول است ولی CTR آن کمتر از نصف حد انتظار جایگاهش است. تایتل را با کلمه اصلی در ابتدای آن، مزیت روشن (قیمت، ارسال، گارانتی، سال) و متای ترغیب‌کننده بازنویسی کنید؛ بررسی اسکیمای محصول/نظرات هم برای نمایش ستاره مفید است.';
-		if ( $crawl && '' !== $crawl['title'] ) {
-			$detail .= "\nتایتل فعلی: " . $crawl['title'];
-		}
-		$out[] = array(
-			'key'        => $p,
-			'context'    => 'onpage',
-			'title'      => sprintf( 'بازنویسی تایتل و متای %s (CTR پایین)', '«' . sap_ctx_title( $ctx, $url ) . '»' ),
-			'detail'     => $detail,
-			'url'        => $url,
-			'keyword'    => $rows[0]['query'],
-			'evidence'   => array( 'cols' => array( 'q' => 'کوئری', 'pos' => 'جایگاه', 'ctr' => 'CTR', 'exp' => 'CTR مورد انتظار', 'impr' => 'نمایش' ), 'items' => $items ),
-			'impact'     => $impact,
-			'confidence' => 0.6,
-			'effort'     => 0.5,
-		);
-	}
-	return array_slice( sap_sort( $out, 'impact' ), 0, 40 );
-}
-
-/**
  * One query, several pages competing for it.
  */
 function sap_detect_cannibal( $ctx ) {
@@ -450,7 +362,7 @@ function sap_detect_cannibal( $ctx ) {
 				'key'        => sap_kw_key( $q ),
 				'context'    => 'content_update',
 				'title'      => sprintf( 'کنیبالیزیشن واقعی: «%s» کلمه اصلی %s صفحه است', $q, sap_num( count( $prim ) ) ),
-				'detail'     => sprintf( 'طبق نقشه کلمات، «%s» کلمه اصلی بیش از یک صفحه است و گوگل نمایش را بینشان تقسیم کرده. یک صفحه را صاحب این کلمه نگه دارید (معمولاً «%s»)، صفحه دیگر را روی کلمه متفاوتی (مثلاً یک زیرموضوع) متمایز کنید یا ادغام و ریدایرکت 301 کنید، و از صفحه دیگر با انکر همین کلمه به صفحه اصلی لینک بدهید.', $q, sap_ctx_title( $ctx, $prim[0]['page'] ) ),
+				'detail'     => sprintf( 'طبق نقشه محتوایی، «%s» کلمه اصلی بیش از یک صفحه است و گوگل نمایش را بینشان تقسیم کرده. یک صفحه را صاحب این کلمه نگه دارید (معمولاً «%s»)، صفحه دیگر را روی کلمه متفاوتی (مثلاً یک زیرموضوع) متمایز کنید یا ادغام و ریدایرکت 301 کنید، و از صفحه دیگر با انکر همین کلمه به صفحه اصلی لینک بدهید.', $q, sap_ctx_title( $ctx, $prim[0]['page'] ) ),
 				'url'        => $prim[0]['page'],
 				'keyword'    => $q,
 				'evidence'   => array( 'cols' => $cols, 'items' => $items, 'kind' => 'same_primary' ),
@@ -478,7 +390,7 @@ function sap_detect_cannibal( $ctx ) {
 				'key'        => sap_kw_key( $q ),
 				'context'    => 'content_update',
 				'title'      => sprintf( '«%s»: صفحه «%s» جای صفحه اصلی این کلمه رتبه گرفته', $q, sap_ctx_title( $ctx, $rival['page'] ) ),
-				'detail'     => sprintf( 'صاحب این کلمه در نقشه کلمات «%s» است (جایگاه %s)، ولی گوگل «%s» را بالاتر (جایگاه %s) نشان می‌دهد. سیگنال صفحه اصلی را قوی کنید: کلمه در تایتل و H1، پوشش کامل موضوع، و لینک از صفحه رقیب با انکر «%s» به صفحه اصلی. در صفحه رقیب تمرکز را روی کلمه اصلی خودش نگه دارید.', sap_ctx_title( $ctx, $own['page'] ), sap_num( $own['position'], 1 ), sap_ctx_title( $ctx, $rival['page'] ), sap_num( $rival['position'], 1 ), $q ),
+				'detail'     => sprintf( 'صاحب این کلمه در نقشه محتوایی «%s» است (جایگاه %s)، ولی گوگل «%s» را بالاتر (جایگاه %s) نشان می‌دهد. سیگنال صفحه اصلی را قوی کنید: کلمه در تایتل و H1، پوشش کامل موضوع، و لینک از صفحه رقیب با انکر «%s» به صفحه اصلی. در صفحه رقیب تمرکز را روی کلمه اصلی خودش نگه دارید.', sap_ctx_title( $ctx, $own['page'] ), sap_num( $own['position'], 1 ), sap_ctx_title( $ctx, $rival['page'] ), sap_num( $rival['position'], 1 ), $q ),
 				'url'        => $own['page'],
 				'keyword'    => $q,
 				'evidence'   => array( 'cols' => $cols, 'items' => $items, 'kind' => 'wrong_page' ),
@@ -496,7 +408,7 @@ function sap_detect_cannibal( $ctx ) {
 			'key'        => sap_kw_key( $q ),
 			'context'    => 'content_update',
 			'title'      => sprintf( 'کنیبالیزیشن احتمالی: «%s» بین %s صفحه تقسیم شده', $q, sap_num( count( $comp ) ) ),
-			'detail'     => 'چند صفحه برای این کوئری نمایش می‌گیرند ولی کلمه اصلی همه آن‌ها در نقشه کلمات مشخص نیست. اول در تب «نقشه کلمات» کلمه اصلی این صفحات را تأیید کنید تا مشخص شود کنیبال واقعی است یا نمایش جانبی (دابل ریزالت).',
+			'detail'     => 'چند صفحه برای این کوئری نمایش می‌گیرند ولی کلمه اصلی همه آن‌ها در نقشه محتوایی مشخص نیست. اول در تب «نقشه محتوایی» کلمه اصلی این صفحات را تأیید کنید تا مشخص شود کنیبال واقعی است یا نمایش جانبی (دابل ریزالت).',
 			'url'        => $comp[0]['page'],
 			'keyword'    => $q,
 			'evidence'   => array( 'cols' => $cols, 'items' => $items, 'kind' => 'unknown' ),
@@ -506,42 +418,6 @@ function sap_detect_cannibal( $ctx ) {
 		);
 	}
 	return array_slice( sap_sort( $out, 'impact' ), 0, 40 );
-}
-
-/**
- * Keyword map conflicts: two pages assigned the same primary keyword
- * (even before Search Console shows them competing).
- */
-function sap_detect_kw_conflict( $ctx ) {
-	$out = array();
-	foreach ( $ctx['kw_index']['primary'] as $core => $keys ) {
-		$keys = array_values( array_filter( $keys, function ( $k ) use ( $ctx ) {
-			return 'home' !== $ctx['keymap'][ $k ]['page_type'];
-		} ) );
-		if ( count( $keys ) < 2 ) {
-			continue;
-		}
-		$items = array();
-		foreach ( $keys as $k ) {
-			$m       = $ctx['keymap'][ $k ];
-			$items[] = array( 'url' => $m['url'], 'page' => sap_ctx_title( $ctx, $m['url'] ), 'kw' => $m['primary_kw'], 'src' => sap_keymap_sources()[ $m['source'] ] ?? $m['source'], 'impr' => (int) ( $ctx['page_impr'][ $k ] ?? 0 ) );
-		}
-		$items = sap_sort( $items, 'impr' );
-		$kw    = $ctx['keymap'][ $keys[0] ]['primary_kw'];
-		$out[] = array(
-			'key'        => $core,
-			'context'    => 'research',
-			'title'      => sprintf( 'نقشه کلمات: «%s» کلمه اصلی %s صفحه است', $kw, sap_num( count( $keys ) ) ),
-			'detail'     => 'هر کلمه باید فقط یک صفحه صاحب داشته باشد. در تب «نقشه کلمات» برای صفحه‌های دیگر کلمه اصلی متمایز (زیرموضوع، مدل، کاربرد) انتخاب کنید؛ اگر محتوای آن‌ها واقعاً یکی است، ادغام و ریدایرکت را در نظر بگیرید.',
-			'url'        => $items[0]['url'],
-			'keyword'    => $kw,
-			'evidence'   => array( 'cols' => array( 'page' => 'صفحه', 'kw' => 'کلمه اصلی', 'src' => 'منبع', 'impr' => 'نمایش' ), 'items' => $items ),
-			'severity'   => 45,
-			'confidence' => 0.75,
-			'effort'     => 0.5,
-		);
-	}
-	return $out;
 }
 
 /**
@@ -595,8 +471,8 @@ function sap_detect_kw_unowned( $ctx ) {
 			'context'    => 'research',
 			'title'      => sprintf( '«%s» (%s نمایش) صفحه اختصاصی ندارد', $q, sap_num( $total ) ),
 			'detail'     => ( $broader
-				? sprintf( '«%s» کلمه‌ای کلی‌تر از کلمه اصلی صفحاتی است که برایش نمایش می‌گیرند؛ این کنیبال نیست، نمایش جانبی است. اگر این کلمه برای کسب‌وکار ارزش دارد، صاحب مناسبش را مشخص کنید: دسته والد (اگر هست) یا یک صفحه/مقاله جامع جدید، و آن را در نقشه کلمات ثبت کنید.', $q )
-				: sprintf( 'هیچ صفحه‌ای در نقشه کلمات صاحب «%s» نیست و صفحات فعلی فقط به‌صورت جانبی نمایش می‌گیرند (بهترین جایگاه %s). آن را به‌عنوان کلمه فرعی به مرتبط‌ترین صفحه بدهید و در متن پوشش دهید، یا اگر نیت جداگانه‌ای دارد، صفحه جدید بسازید.', $q, sap_num( $best, 1 ) ) ),
+				? sprintf( '«%s» کلمه‌ای کلی‌تر از کلمه اصلی صفحاتی است که برایش نمایش می‌گیرند؛ این کنیبال نیست، نمایش جانبی است. اگر این کلمه برای کسب‌وکار ارزش دارد، صاحب مناسبش را مشخص کنید: دسته والد (اگر هست) یا یک صفحه/مقاله جامع جدید، و آن را در نقشه محتوایی ثبت کنید.', $q )
+				: sprintf( 'هیچ صفحه‌ای در نقشه محتوایی صاحب «%s» نیست و صفحات فعلی فقط به‌صورت جانبی نمایش می‌گیرند (بهترین جایگاه %s). آن را به‌عنوان کلمه فرعی به مرتبط‌ترین صفحه بدهید و در متن پوشش دهید، یا اگر نیت جداگانه‌ای دارد، صفحه جدید بسازید.', $q, sap_num( $best, 1 ) ) ),
 			'url'        => '',
 			'keyword'    => $q,
 			'evidence'   => array( 'cols' => array( 'page' => 'صفحه نمایش‌گرفته', 'kw' => 'کلمه اصلی آن صفحه', 'pos' => 'جایگاه', 'impr' => 'نمایش' ), 'items' => $items ),
@@ -634,49 +510,6 @@ function sap_ctx_title( $ctx, $url ) {
 }
 
 /**
- * Pages that lost a large share of their clicks vs the previous 28 days.
- */
-function sap_detect_decay( $ctx ) {
-	$min  = (int) $ctx['settings']['decay_min_clicks'];
-	$drop = (float) $ctx['settings']['decay_drop'] / 100;
-	$cur  = array();
-	foreach ( (array) ( $ctx['gsc_pages']['cur'] ?? array() ) as $r ) {
-		$cur[ sap_norm_url( $r['page'] ) ] = $r;
-	}
-	$out = array();
-	foreach ( (array) ( $ctx['gsc_pages']['prev'] ?? array() ) as $r ) {
-		if ( $r['clicks'] < $min ) {
-			continue;
-		}
-		$p   = sap_norm_url( $r['page'] );
-		$now = $cur[ $p ] ?? array( 'clicks' => 0, 'impressions' => 0, 'position' => 0 );
-		$chg = ( $r['clicks'] - $now['clicks'] ) / max( 1, $r['clicks'] );
-		if ( $chg < $drop ) {
-			continue;
-		}
-		$out[] = array(
-			'key'        => $p,
-			'context'    => 'content_update',
-			'title'      => sprintf( 'افت %s٪ کلیک صفحه %s', sap_num( $chg * 100 ), '«' . sap_ctx_title( $ctx, $r['page'] ) . '»' ),
-			'detail'     => 'کلیک این صفحه نسبت به ۲۸ روز قبل به‌شدت افت کرده است. نتایج گوگل برای کلمه اصلی را بررسی کنید (رقیب جدید، تغییر نیت جستجو، AI Overview)، تاریخ و اطلاعات محتوا را بروز کنید، ایندکس بودن و تغییرات اخیر تایتل/کنونیکال را چک کنید.',
-			'url'        => $r['page'],
-			'evidence'   => array(
-				'cols'  => array( 'm' => 'شاخص', 'prev' => '۲۸ روز قبل', 'cur' => '۲۸ روز اخیر' ),
-				'items' => array(
-					array( 'm' => 'کلیک', 'prev' => $r['clicks'], 'cur' => $now['clicks'] ),
-					array( 'm' => 'نمایش', 'prev' => $r['impressions'], 'cur' => $now['impressions'] ),
-					array( 'm' => 'جایگاه', 'prev' => round( $r['position'], 1 ), 'cur' => round( $now['position'], 1 ) ),
-				),
-			),
-			'impact'     => $r['clicks'] - $now['clicks'],
-			'confidence' => 0.75,
-			'effort'     => 2,
-		);
-	}
-	return array_slice( sap_sort( $out, 'impact' ), 0, 30 );
-}
-
-/**
  * Sitemaps: missing, errors, warnings, not read recently.
  */
 function sap_detect_sitemaps( $ctx ) {
@@ -686,7 +519,7 @@ function sap_detect_sitemaps( $ctx ) {
 			'key'      => 'none',
 			'context'  => 'technical',
 			'title'    => 'هیچ سایت‌مپی در سرچ کنسول ثبت نشده است',
-			'detail'   => 'سایت‌مپ (مثلاً /sitemap_index.xml رنک‌مث) را در بخش Sitemaps سرچ کنسول ثبت کنید تا گوگل صفحات جدید را سریع‌تر پیدا کند.',
+			'detail'   => "گوگل از روی سایت‌مپ صفحات تازه را زودتر پیدا می‌کند.\n۱. در مرورگر آدرس /sitemap_index.xml سایت را باز کنید و مطمئن شوید فهرست صفحات را نشان می‌دهد.\n۲. در سرچ کنسول از منوی سمت چپ Sitemaps را باز کنید.\n۳. sitemap_index.xml را وارد و Submit کنید.",
 			'severity' => 70,
 			'effort'   => 0.25,
 		) );
@@ -699,7 +532,7 @@ function sap_detect_sitemaps( $ctx ) {
 				'key'      => 'err:' . $m['path'],
 				'context'  => 'technical',
 				'title'    => sprintf( 'سایت‌مپ %s دارای %s خطا و %s هشدار است', sap_short_url( $m['path'], 50 ), sap_num( $m['errors'] ), sap_num( $m['warnings'] ) ),
-				'detail'   => 'جزئیات خطا را در بخش Sitemaps سرچ کنسول ببینید (آدرس‌های ریدایرکت‌شده، noindex یا 404 در سایت‌مپ رایج‌ترین علت‌ها هستند) و تنظیمات سایت‌مپ رنک‌مث را اصلاح کنید.',
+				'detail'   => "گوگل هنگام خواندن این سایت‌مپ به آدرس مشکل‌دار رسیده؛ بیشتر وقت‌ها آدرس ریدایرکت، ۴۰۴ یا noindex داخل سایت‌مپ است.\n۱. در سرچ کنسول › Sitemaps روی همین سایت‌مپ بزنید و متن خطا را ببینید.\n۲. اگر یک نوع محتوا مشکل دارد، در رنک‌مث › تنظیمات سایت‌مپ آن را اصلاح یا خاموش کنید.\n۳. سایت‌مپ را دوباره Submit کنید.",
 				'url'      => $m['path'],
 				'severity' => $m['errors'] > 0 ? 65 : 35,
 				'effort'   => 1,
@@ -710,7 +543,7 @@ function sap_detect_sitemaps( $ctx ) {
 				'key'      => 'stale:' . $m['path'],
 				'context'  => 'technical',
 				'title'    => sprintf( 'گوگل سایت‌مپ %s را بیش از ۳۰ روز است نخوانده', sap_short_url( $m['path'], 50 ) ),
-				'detail'   => 'سایت‌مپ را دوباره در سرچ کنسول ارسال کنید و در دسترس بودن آن (کد 200، بدون بلاک در robots.txt و فایروال) را بررسی کنید.',
+				'detail'   => "تا گوگل سایت‌مپ را نخواند، صفحات تازه دیرتر ایندکس می‌شوند.\n۱. آدرس سایت‌مپ را در مرورگر باز کنید؛ باید بدون خطا باز شود.\n۲. در هاست یا Cloudflare مطمئن شوید Googlebot مسدود نیست.\n۳. در سرچ کنسول › Sitemaps آن را دوباره Submit کنید.",
 				'url'      => $m['path'],
 				'severity' => 40,
 				'effort'   => 0.5,
@@ -723,170 +556,6 @@ function sap_detect_sitemaps( $ctx ) {
 /* ---------------------------------------------------------------------------
  * Google Sheets detectors (content calendar + clustering)
  * ------------------------------------------------------------------------- */
-
-/**
- * Content calendar rows not yet published → produce / follow up.
- */
-function sap_detect_cal_todo( $ctx ) {
-	list( , $period_end ) = sap_period_range( sap_period_current() );
-	$out                  = array();
-	foreach ( (array) ( $ctx['sheet_calendar']['rows'] ?? array() ) as $r ) {
-		if ( '' !== $r['url'] || in_array( $r['status_key'], array( 'published', 'needs_update' ), true ) ) {
-			continue;
-		}
-		$vol     = sap_ctx_volume( $ctx, $r['keyword'] );
-		$due_now = $r['due_date'] && $r['due_date'] <= $period_end;
-		$waiting = in_array( $r['status_key'], array( 'ordered', 'writing', 'review' ), true );
-		$items   = array(
-			array( 'm' => 'وضعیت', 'v' => $r['status'] ?: 'ایده' ),
-			array( 'm' => 'کلاستر', 'v' => $r['cluster'] ?? '' ),
-			array( 'm' => 'هم‌کانسپت‌ها', 'v' => $r['related'] ?? '' ),
-			array( 'm' => 'نوع صفحه', 'v' => $r['page_type'] ?? '' ),
-			array( 'm' => 'مسئول', 'v' => $r['owner'] ?? '' ),
-			array( 'm' => 'سررسید', 'v' => $r['due_date'] ? sap_jdate( $r['due_date'], 'short' ) : '' ),
-			array( 'm' => 'حجم جستجو', 'v' => $vol ? sap_num( $vol ) : '' ),
-		);
-		$items = array_values( array_filter( $items, function ( $i ) {
-			return '' !== (string) $i['v'];
-		} ) );
-		$f     = array(
-			'key'        => sap_kw_key( $r['keyword'] ),
-			'context'    => 'content_new',
-			'keyword'    => $r['keyword'],
-			'evidence'   => array( 'cols' => array( 'm' => 'مورد', 'v' => 'مقدار' ), 'items' => $items, 'sheet_row' => $r['_row'] ),
-			'impact'     => $vol * 0.05,
-			'severity'   => $due_now ? 55 : 35,
-			'confidence' => $due_now ? 0.9 : 0.7,
-		);
-		if ( $waiting ) {
-			$f['title']                    = sprintf( 'پیگیری محتوای «%s» (%s)', $r['keyword'], $r['status'] );
-			$f['detail']                   = 'این محتوا سفارش داده شده یا در حال نگارش/بازبینی است. تحویل، بازبینی سئو (کلمه اصلی در تایتل/H1، هم‌کانسپت‌ها در H2، لینک داخلی، تصویر و Alt) و انتشار را پیگیری کنید و لینک را در شیت ثبت کنید.';
-			$f['effort']                   = 1;
-			$f['evidence']['task_status']  = 'waiting';
-			$f['evidence']['waiting_for']  = $r['owner'] ?? '';
-		} else {
-			$f['title']  = sprintf( 'تولید / سفارش محتوا: «%s»', $r['keyword'] );
-			$f['detail'] = 'بریف محتوا را آماده کنید: کلمه اصلی، هم‌کانسپت‌ها، نیت جستجو، ساختار H2 بر اساس رقبای صفحه اول، سوالات متداول و لینک‌های داخلی ورودی/خروجی؛ سپس به نویسنده بسپارید و وضعیت شیت را بروز کنید.';
-			$f['effort'] = 4;
-		}
-		if ( $due_now && $vol <= 0 ) {
-			$f['impact'] = 0;
-		}
-		$out[] = $f;
-	}
-	return $out;
-}
-
-/**
- * Rows the team marked «نیاز به آپدیت».
- */
-function sap_detect_cal_update( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['sheet_calendar']['rows'] ?? array() ) as $r ) {
-		if ( 'needs_update' !== $r['status_key'] ) {
-			continue;
-		}
-		$out[] = array(
-			'key'        => sap_kw_key( $r['keyword'] ),
-			'context'    => 'content_update',
-			'title'      => sprintf( 'آپدیت محتوای «%s» (علامت‌گذاری‌شده در شیت)', $r['keyword'] ),
-			'detail'     => 'در تقویم محتوا وضعیت «نیاز به آپدیت» دارد. ' . ( $r['notes'] ? 'یادداشت شیت: ' . $r['notes'] : '' ),
-			'url'        => $r['url'],
-			'keyword'    => $r['keyword'],
-			'evidence'   => array( 'sheet_row' => $r['_row'] ),
-			'severity'   => 50,
-			'confidence' => 0.9,
-			'effort'     => 2,
-		);
-	}
-	return $out;
-}
-
-/**
- * Published articles whose main keyword has no impressions or ranks beyond page one.
- */
-function sap_detect_cal_under( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['sheet_calendar']['rows'] ?? array() ) as $r ) {
-		if ( '' === $r['url'] ) {
-			continue;
-		}
-		$age  = $r['published_date'] ? ( time() - strtotime( $r['published_date'] ) ) / DAY_IN_SECONDS : 999;
-		$best = sap_ctx_best( $ctx, $r['keyword'], $r['url'] );
-		$any  = sap_ctx_best( $ctx, $r['keyword'] );
-		$vol  = sap_ctx_volume( $ctx, $r['keyword'] );
-		if ( ! $best && $age < 30 ) {
-			continue; // Too new to judge.
-		}
-		if ( $best && $best['position'] <= 10 ) {
-			continue;
-		}
-		if ( ! $best ) {
-			$title  = sprintf( 'مقاله «%s» برای کلمه اصلی خودش نمایشی ندارد', $r['keyword'] );
-			$detail = 'صفحه منتشرشده برای کلمه اصلی در سرچ کنسول دیده نمی‌شود. ایندکس بودن صفحه، وجود کلمه در تایتل/H1/نامک، کیفیت و تطابق با نیت جستجو و لینک داخلی ورودی را بررسی کنید.';
-			if ( $any ) {
-				$detail .= sprintf( "\nبرای این کلمه صفحه دیگری رتبه گرفته: %s (جایگاه %s) — احتمال کنیبالیزیشن.", rawurldecode( $any['page'] ), sap_num( $any['position'], 1 ) );
-			}
-			$impact = $vol * 0.03;
-			$sev    = 50;
-		} else {
-			$title  = sprintf( 'رساندن مقاله «%s» به صفحه اول (جایگاه فعلی %s)', $r['keyword'], sap_num( $best['position'], 1 ) );
-			$detail = 'مقاله رتبه دارد ولی خارج از صفحه اول است. محتوا را با رقبای صفحه اول مقایسه کنید (عمق، ساختار، تازگی)، هم‌کانسپت‌ها و FAQ اضافه کنید و از صفحات مرتبط لینک داخلی بدهید.';
-			$impact = $vol ? $vol * ( sap_ctr_expected( 5 ) - sap_ctr_expected( $best['position'] ) ) : $best['impressions'] * 0.03;
-			$sev    = 40;
-		}
-		$out[] = array(
-			'key'        => sap_norm_url( $r['url'] ),
-			'context'    => 'content_update',
-			'title'      => $title,
-			'detail'     => $detail,
-			'url'        => $r['url'],
-			'keyword'    => $r['keyword'],
-			'evidence'   => array( 'sheet_row' => $r['_row'] ),
-			'impact'     => $impact,
-			'severity'   => $sev,
-			'confidence' => 0.65,
-			'effort'     => 2,
-		);
-	}
-	return $out;
-}
-
-/**
- * Related (co-concept) keywords of a published article with no impressions on it.
- */
-function sap_detect_cal_related( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['sheet_calendar']['rows'] ?? array() ) as $r ) {
-		if ( '' === $r['url'] || empty( $r['related_list'] ) || empty( $ctx['by_page'][ sap_norm_url( $r['url'] ) ] ) ) {
-			continue;
-		}
-		$missing = array();
-		foreach ( $r['related_list'] as $kw ) {
-			if ( ! sap_ctx_best( $ctx, $kw, $r['url'] ) ) {
-				$missing[] = array( 'kw' => $kw, 'vol' => sap_ctx_volume( $ctx, $kw ) );
-			}
-		}
-		if ( ! $missing ) {
-			continue;
-		}
-		$vol   = array_sum( array_column( $missing, 'vol' ) );
-		$out[] = array(
-			'key'        => sap_norm_url( $r['url'] ),
-			'context'    => 'content_update',
-			'title'      => sprintf( 'افزودن %s کلمه هم‌کانسپت به مقاله «%s»', sap_num( count( $missing ) ), $r['keyword'] ),
-			'detail'     => 'این کلمات هم‌کانسپت در شیت برای مقاله تعریف شده‌اند ولی صفحه برایشان هیچ نمایشی ندارد. آن‌ها را در H2/H3، پاراگراف‌ها، Alt تصاویر یا بخش FAQ به کار ببرید.',
-			'url'        => $r['url'],
-			'keyword'    => $r['keyword'],
-			'evidence'   => array( 'cols' => array( 'kw' => 'کلمه', 'vol' => 'حجم جستجو' ), 'items' => $missing, 'sheet_row' => $r['_row'] ),
-			'impact'     => $vol * 0.02,
-			'severity'   => 30,
-			'confidence' => 0.6,
-			'effort'     => 1,
-		);
-	}
-	return $out;
-}
 
 /**
  * Coverage of every clustering keyword (also written back to the sheet).
@@ -960,124 +629,9 @@ function sap_detect_cl_no_page( $ctx ) {
 	return $out;
 }
 
-/**
- * Cluster keywords ranking with a different page than the target, per target page.
- */
-function sap_detect_cl_wrong_page( $ctx ) {
-	$groups = array();
-	foreach ( sap_cluster_coverage( $ctx ) as $c ) {
-		if ( 'wrong_page' !== $c['status'] ) {
-			continue;
-		}
-		$groups[ sap_norm_url( $c['row']['target'] ) ][] = array(
-			'kw'   => $c['row']['keyword'],
-			'page' => sap_short_url( $c['best']['page'], 50 ),
-			'pos'  => round( $c['best']['position'], 1 ),
-			'vol'  => $c['volume'],
-			'_t'   => $c['row']['target'],
-		);
-	}
-	$out = array();
-	foreach ( $groups as $t => $items ) {
-		$target = $items[0]['_t'];
-		$items  = array_map( function ( $i ) {
-			unset( $i['_t'] );
-			return $i;
-		}, sap_sort( $items, 'vol' ) );
-		$out[]  = array(
-			'key'        => $t,
-			'context'    => 'internal_links',
-			'title'      => sprintf( 'تقویت صفحه هدف %s: %s کلمه با صفحه دیگری رتبه گرفته', '«' . sap_ctx_title( $ctx, $target ) . '»', sap_num( count( $items ) ) ),
-			'detail'     => 'برای این کلمات صفحه هدف در شیت کلاسترینگ تعیین شده، ولی گوگل صفحه دیگری را نشان می‌دهد. از صفحه‌ای که الان رتبه دارد با انکر همان کلمه به صفحه هدف لینک بدهید، کلمه را در تایتل/H1 صفحه هدف تقویت کنید و اگر صفحه دیگر بهتر است، صفحه هدف شیت را اصلاح کنید.',
-			'url'        => $target,
-			'keyword'    => $items[0]['kw'],
-			'evidence'   => array( 'cols' => array( 'kw' => 'کلمه', 'page' => 'صفحه رتبه‌گرفته', 'pos' => 'جایگاه', 'vol' => 'حجم' ), 'items' => array_slice( $items, 0, 20 ) ),
-			'impact'     => array_sum( array_column( $items, 'vol' ) ) * 0.03,
-			'severity'   => 45,
-			'confidence' => 0.6,
-			'effort'     => 1.5,
-		);
-	}
-	return $out;
-}
-
-/**
- * Target pages that do not rank at all for their cluster keywords.
- */
-function sap_detect_cl_target_none( $ctx ) {
-	$groups = array();
-	foreach ( sap_cluster_coverage( $ctx ) as $c ) {
-		if ( 'target_none' === $c['status'] ) {
-			$groups[ sap_norm_url( $c['row']['target'] ) ][] = array( 'kw' => $c['row']['keyword'], 'vol' => $c['volume'], '_t' => $c['row']['target'] );
-		}
-	}
-	$out = array();
-	foreach ( $groups as $t => $items ) {
-		$target = $items[0]['_t'];
-		$items  = array_map( function ( $i ) {
-			unset( $i['_t'] );
-			return $i;
-		}, sap_sort( $items, 'vol' ) );
-		$out[]  = array(
-			'key'        => $t,
-			'context'    => 'onpage',
-			'title'      => sprintf( 'صفحه هدف %s برای %s کلمه کلاستر هیچ رتبه‌ای ندارد', '«' . sap_ctx_title( $ctx, $target ) . '»', sap_num( count( $items ) ) ),
-			'detail'     => 'این کلمات به این صفحه اختصاص داده شده‌اند ولی صفحه برای هیچ‌کدام نمایش ندارد. ایندکس بودن صفحه، استفاده از کلمات در تایتل، H1، H2 و متن، و لینک داخلی ورودی با این انکرها را بررسی کنید.',
-			'url'        => $target,
-			'keyword'    => $items[0]['kw'],
-			'evidence'   => array( 'cols' => array( 'kw' => 'کلمه', 'vol' => 'حجم جستجو' ), 'items' => array_slice( $items, 0, 20 ) ),
-			'impact'     => array_sum( array_column( $items, 'vol' ) ) * 0.03,
-			'severity'   => 40,
-			'confidence' => 0.55,
-			'effort'     => 1.5,
-		);
-	}
-	return $out;
-}
-
 /* ---------------------------------------------------------------------------
  * SEO Signal detectors
  * ------------------------------------------------------------------------- */
-
-/**
- * Rank tracker keywords that dropped ≥ 3 positions (or out of top 100) in 30 days.
- */
-function sap_detect_rank_drop( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['ss_rank']['keywords'] ?? array() ) as $k ) {
-		$s = (int) $k['start_rank'];
-		$e = (int) $k['end_rank'];
-		if ( $s <= 0 || $s > 30 ) {
-			continue;
-		}
-		$lost = $e <= 0 ? 100 : $e;
-		if ( $lost - $s < 3 ) {
-			continue;
-		}
-		$out[] = array(
-			'key'        => sap_kw_key( $k['keyword'] ),
-			'context'    => 'content_update',
-			'title'      => sprintf( 'افت رتبه «%s»: از %s به %s', $k['keyword'], sap_num( $s ), $e > 0 ? sap_num( $e ) : 'خارج از ۱۰۰' ),
-			'detail'     => 'بر اساس ردیاب رتبه سئو سیگنال در ۳۰ روز اخیر. صفحه رتبه‌گرفته، تغییرات اخیر آن (تایتل، محتوا، کنونیکال)، رقبای جدید صفحه اول و لینک‌های از دست رفته را بررسی کنید.',
-			'url'        => $k['target_url'],
-			'keyword'    => $k['keyword'],
-			'evidence'   => array(
-				'cols'  => array( 'm' => 'شاخص', 'v' => 'مقدار' ),
-				'items' => array(
-					array( 'm' => 'رتبه ابتدای بازه', 'v' => $s ),
-					array( 'm' => 'رتبه فعلی', 'v' => $e > 0 ? $e : '—' ),
-					array( 'm' => 'بهترین رتبه', 'v' => $k['best_rank'] ),
-					array( 'm' => 'حجم جستجو', 'v' => $k['volume'] ),
-				),
-			),
-			'impact'     => $k['volume'] * max( 0, sap_ctr_expected( $s ) - sap_ctr_expected( $lost ) ),
-			'severity'   => 50,
-			'confidence' => 0.8,
-			'effort'     => 1.5,
-		);
-	}
-	return array_slice( sap_sort( $out, 'impact' ), 0, 30 );
-}
 
 /**
  * Generic terms ignored when deciding whether a keyword belongs to a focus.
@@ -1177,85 +731,6 @@ function sap_detect_gap( $ctx ) {
 }
 
 /**
- * Keywords where a competitor outranks us (we rank ≤ 30) — update candidates.
- */
-function sap_detect_worse_than( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['ss_compare']['competitors'] ?? array() ) as $comp => $data ) {
-		$rows = array();
-		foreach ( (array) ( $data['worse'] ?? array() ) as $r ) {
-			if ( $r['rank1'] > 0 && $r['rank1'] <= 30 && $r['rank2'] > 0 && $r['rank2'] < $r['rank1'] && $r['volume'] >= 30 ) {
-				$rows[] = array( 'kw' => $r['word'], 'vol' => $r['volume'], 'ours' => $r['rank1'], 'comp' => $r['rank2'] );
-			}
-		}
-		$rows   = sap_sort( $rows, 'vol' );
-		$groups = $ctx['focuses'] ? array() : array( 0 => $rows );
-		foreach ( $ctx['focuses'] as $f ) {
-			$terms              = sap_focus_terms( $f );
-			$groups[ $f['id'] ] = array_values( array_filter( $rows, function ( $r ) use ( $terms ) {
-				return sap_kw_in_focus( $r['kw'], $terms );
-			} ) );
-		}
-		foreach ( $groups as $fid => $items ) {
-			if ( count( $items ) < 3 ) {
-				continue;
-			}
-			$impact = 0;
-			foreach ( array_slice( $items, 0, 20 ) as $i ) {
-				$impact += $i['vol'] * max( 0, sap_ctr_expected( $i['comp'] ) - sap_ctr_expected( $i['ours'] ) );
-			}
-			$out[] = array(
-				'key'        => $comp . ':' . $fid,
-				'context'    => 'content_update',
-				'title'      => sprintf( '%s کلمه%s که رقیب %s بالاتر از ما رتبه دارد', sap_num( count( $items ) ), $fid ? ' «' . sap_ctx_focus_name( $ctx, $fid ) . '»' : '', $comp ),
-				'detail'     => 'صفحه رقیب را برای مهم‌ترین کلمات بررسی کنید (عمق محتوا، ساختار، اسکیما، تازگی، لینک داخلی) و صفحه خودتان را بر همان اساس بهبود دهید.',
-				'keyword'    => $items[0]['kw'],
-				'evidence'   => array( 'cols' => array( 'kw' => 'کلمه', 'vol' => 'حجم', 'ours' => 'رتبه ما', 'comp' => 'رتبه رقیب' ), 'items' => array_slice( $items, 0, 20 ) ),
-				'impact'     => $impact,
-				'confidence' => 0.6,
-				'effort'     => 3,
-				'focus_id'   => $fid,
-			);
-		}
-	}
-	return $out;
-}
-
-/**
- * Real user questions for each focus → FAQ for the focus pillar page.
- */
-function sap_detect_faq( $ctx ) {
-	$out = array();
-	foreach ( (array) ( $ctx['ss_questions']['focuses'] ?? array() ) as $fid => $q ) {
-		$items = array();
-		foreach ( sap_sort( (array) $q['rows'], 'volume' ) as $r ) {
-			if ( $r['volume'] > 0 ) {
-				$items[] = array( 'kw' => $r['word'], 'vol' => $r['volume'] );
-			}
-		}
-		if ( count( $items ) < 3 ) {
-			continue;
-		}
-		$target = sap_focus_pillar( $ctx, (int) $fid );
-		$out[]  = array(
-			'key'        => (string) $fid,
-			'context'    => 'onpage',
-			'title'      => sprintf( 'افزودن سوالات متداول «%s» (%s سوال واقعی کاربران)', $q['keyword'], sap_num( count( $items ) ) ),
-			'detail'     => 'این‌ها سوالاتی هستند که کاربران درباره این موضوع جستجو می‌کنند (سئو سیگنال). ۵ تا ۸ سوال مرتبط را با پاسخ کوتاه و دقیق در بلوک FAQ رنک‌مث به صفحه اصلی Focus اضافه کنید (اسکیمای FAQPage خودکار ساخته می‌شود) و سوالات مفصل‌تر را ایده مقاله جدید کنید. توجه: گوگل از ۲۰۲۳ ریچ‌ریزالت FAQ را برای اغلب سایت‌ها نمایش نمی‌دهد؛ ارزش اصلی، پوشش کوئری‌ها و AI Overview است.',
-			'url'        => $target,
-			'keyword'    => $q['keyword'],
-			'evidence'   => array( 'cols' => array( 'kw' => 'سوال', 'vol' => 'حجم' ), 'items' => array_slice( $items, 0, 15 ) ),
-			'impact'     => array_sum( array_column( array_slice( $items, 0, 8 ), 'vol' ) ) * 0.02,
-			'severity'   => 30,
-			'confidence' => 0.5,
-			'effort'     => 1.5,
-			'focus_id'   => (int) $fid,
-		);
-	}
-	return $out;
-}
-
-/**
  * Main page of a focus: the pillar target in the clustering sheet, else the
  * matching page with most impressions.
  */
@@ -1319,10 +794,10 @@ function sap_crawl_list_findings( $ctx, $items, $base ) {
 	if ( $minor ) {
 		$f             = $base;
 		$f['key']      = $base['key'] . ':minor';
-		$f['title']    = sprintf( $base['title'], sap_num( count( $minor ) ) ) . ' (صفحات بدون نمایش — جزئی)';
-		$f['detail']   = $base['detail'] . "\n\nاین صفحات در ۲۸ روز اخیر در گوگل نمایش نداشته‌اند و صفحه پولساز یا Focus نیستند؛ اولویت پایین.";
+		$f['title']    = sprintf( $base['title'], sap_num( count( $minor ) ) ) . ' (صفحات کم‌بازدید)';
+		$f['detail']   = $base['detail'] . "\nاین صفحات در ۲۸ روز اخیر در گوگل دیده نشده‌اند؛ عجله‌ای نیست.";
 		$f['severity'] = min( 12, (float) $base['severity'] * 0.3 );
-		$f['evidence'] = array( 'cols' => $base['cols'], 'items' => array_slice( $minor, 0, 40 ), 'tier' => 'minor' );
+		$f['evidence'] = array( 'cols' => $base['cols'], 'items' => array_slice( $minor, 0, 100 ), 'tier' => 'minor' );
 		$f['effort']   = min( 4, max( 0.25, $base['per_item'] * count( $minor ) ) );
 		unset( $f['cols'], $f['per_item'] );
 		$out[] = $f;
@@ -1333,7 +808,7 @@ function sap_crawl_list_findings( $ctx, $items, $base ) {
 		$name = $fid ? sap_ctx_focus_name( $ctx, $fid ) : '';
 		$f['key']      = $base['key'] . ':' . $fid;
 		$f['title']    = sprintf( $base['title'], sap_num( count( $list ) ) ) . ( $name ? ' — ' . $name : '' );
-		$f['evidence'] = array( 'cols' => $base['cols'], 'items' => array_slice( $list, 0, 40 ) );
+		$f['evidence'] = array( 'cols' => $base['cols'], 'items' => array_slice( $list, 0, 100 ) );
 		$f['focus_id'] = $fid;
 		$f['effort']   = min( 8, max( 0.5, $base['per_item'] * count( $list ) ) );
 		unset( $f['cols'], $f['per_item'] );
@@ -1361,7 +836,7 @@ function sap_detect_crawl_4xx( $ctx ) {
 	}
 	foreach ( (array) ( $ctx['crawl']['rows'] ?? array() ) as $r ) {
 		if ( $r['code'] >= 400 && $r['code'] < 500 && ! isset( $linked[ sap_norm_url( $r['url'] ) ] ) ) {
-			$items[] = array( 'url' => $r['url'], 'page' => sap_short_url( $r['url'], 70 ), 'code' => $r['code'], 'impr' => sap_ctx_impr( $ctx, $r['url'] ) );
+			$items[] = array( 'url' => $r['url'], 'page' => sap_short_url( $r['url'], 70 ), 'code' => $r['code'], 'suggest' => count( $items ) < 100 ? sap_similar_page( $ctx['project'], $r['url'] ) : '', 'impr' => sap_ctx_impr( $ctx, $r['url'] ) );
 		}
 	}
 	if ( ! $items ) {
@@ -1370,10 +845,10 @@ function sap_detect_crawl_4xx( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => '4xx',
 		'context'  => 'technical',
-		'title'    => 'رفع %s آدرس داخلی با خطای 4xx',
-		'detail'   => 'لینک‌های داخلی به این آدرس‌ها را اصلاح کنید (در Screaming Frog: Inlinks هر آدرس) و برای آدرس‌هایی که ترافیک یا بک‌لینک داشته‌اند ریدایرکت 301 به مرتبط‌ترین صفحه بگذارید (ماژول Redirections رنک‌مث).',
+		'title'    => '%s آدرس سایت خطای ۴۰۴ می‌دهد',
+		'detail'   => "این آدرس‌ها دیگر وجود ندارند و بازدیدکننده به صفحه خطا می‌رسد.\n۱. آدرس را باز کنید و مطمئن شوید صفحه واقعاً حذف شده است.\n۲. اگر جایگزین دارد، در رنک‌مث › تغییر مسیرها یک ریدایرکت ۳۰۱ به آن بسازید؛ «مقصد پیشنهادی» هر ردیف نزدیک‌ترین صفحه زنده سایت است.\n۳. اگر جایگزین ندارد، همان‌جا نوع را ۴۱۰ بگذارید.",
 		'severity' => 70,
-		'cols'     => array( 'page' => 'آدرس', 'code' => 'کد', 'impr' => 'نمایش' ),
+		'cols'     => array( 'code' => 'کد خطا', 'suggest' => 'مقصد پیشنهادی', 'impr' => 'نمایش' ),
 		'per_item' => 0.1,
 	) );
 }
@@ -1394,10 +869,10 @@ function sap_detect_crawl_5xx( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => '5xx',
 		'context'  => 'technical',
-		'title'    => 'بررسی %s آدرس با خطای سرور 5xx',
-		'detail'   => 'خطای سرور مانع خزش و ایندکس می‌شود. لاگ خطای هاست، افزونه‌های کش/امنیتی و محدودیت منابع سرور را بررسی کنید و پس از رفع، آدرس‌ها را دوباره بخزید.',
+		'title'    => '%s آدرس خطای سرور (۵۰۰) می‌دهد',
+		'detail'   => "صفحه موقع باز شدن خطای سرور می‌دهد؛ نه مشتری آن را می‌بیند نه گوگل.\n۱. آدرس را باز کنید؛ اگر الان سالم است، خطا موقتی بوده و «حل شد» را بزنید.\n۲. اگر خطا ماند، لاگ خطای PHP را در کنترل‌پنل هاست ببینید؛ نام افزونه یا قالب مشکل‌دار در آن نوشته شده.\n۳. همان افزونه را بروز یا موقتاً غیرفعال کنید و صفحه را دوباره باز کنید.",
 		'severity' => 85,
-		'cols'     => array( 'page' => 'آدرس', 'code' => 'کد', 'impr' => 'نمایش' ),
+		'cols'     => array( 'code' => 'کد خطا', 'suggest' => 'مقصد پیشنهادی', 'impr' => 'نمایش' ),
 		'per_item' => 0.2,
 	) );
 }
@@ -1412,7 +887,7 @@ function sap_detect_crawl_3xx( $ctx ) {
 	$items = array();
 	foreach ( (array) ( $ctx['crawl']['rows'] ?? array() ) as $r ) {
 		if ( $r['code'] >= 300 && $r['code'] < 400 ) {
-			$items[] = array( 'url' => $r['url'], 'page' => sap_short_url( $r['url'], 55 ), 'to' => sap_short_url( $r['redirect'], 55 ), 'code' => $r['code'], 'impr' => 0 );
+			$items[] = array( 'url' => $r['url'], 'page' => sap_short_url( $r['url'], 55 ), 'to' => $r['redirect'], 'code' => $r['code'], 'impr' => 0 );
 		}
 	}
 	if ( count( $items ) < 5 ) {
@@ -1421,10 +896,10 @@ function sap_detect_crawl_3xx( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => '3xx',
 		'context'  => 'technical',
-		'title'    => 'اصلاح لینک‌های داخلی به %s آدرس ریدایرکت‌شده',
-		'detail'   => 'لینک‌های داخلی باید مستقیم به آدرس نهایی (کد 200) بروند. در منوها، فوتر و محتوا آدرس مقصد را جایگزین کنید تا بودجه خزش هدر نرود و زنجیره ریدایرکت ایجاد نشود.',
+		'title'    => 'لینک‌های سایت به %s آدرس ریدایرکت‌شده می‌روند',
+		'detail'   => "لینک‌های داخل سایت هنوز به آدرس قدیمی می‌روند و هر بار یک پرش اضافه ساخته می‌شود.\n۱. صفحه‌ای را که لینک در آن است باز کنید (منو: نمایش › فهرست‌ها).\n۲. آدرس لینک را با «مقصد» همان ردیف عوض کنید.",
 		'severity' => 35,
-		'cols'     => array( 'page' => 'آدرس', 'to' => 'مقصد', 'code' => 'کد' ),
+		'cols'     => array( 'to' => 'مقصد', 'code' => 'کد' ),
 		'per_item' => 0.05,
 	) );
 }
@@ -1441,16 +916,16 @@ function sap_detect_crawl_meta( $ctx ) {
 		}
 	}
 	$checks = array(
-		'no_title' => array( 'صفحه بدون تایتل', 55, 0.15 ),
-		'dup'      => array( 'صفحه با تایتل تکراری', 40, 0.1 ),
-		'no_meta'  => array( 'صفحه بدون متا دیسکریپشن', 30, 0.1 ),
-		'no_h1'    => array( 'صفحه بدون H1', 35, 0.1 ),
-		'multi_h1' => array( 'صفحه با بیش از یک H1', 20, 0.05 ),
-		'long'     => array( 'صفحه با تایتل طولانی (بیش از ۶۰ کاراکتر / ۵۸۰ پیکسل)', 15, 0.05 ),
+		'no_title' => array( 'صفحه عنوان سئو ندارد', 55, 0.15 ),
+		'dup'      => array( 'صفحه عنوان سئوی تکراری دارند', 40, 0.1 ),
+		'no_meta'  => array( 'صفحه توضیح متا ندارد', 30, 0.1 ),
+		'no_h1'    => array( 'صفحه تیتر اصلی (H1) ندارد', 35, 0.1 ),
+		'multi_h1' => array( 'صفحه بیش از یک تیتر اصلی (H1) دارد', 20, 0.05 ),
+		'long'     => array( 'صفحه عنوان سئوی طولانی دارد', 15, 0.05 ),
 	);
 	$lists  = array_fill_keys( array_keys( $checks ), array() );
 	foreach ( $pages as $r ) {
-		$base = array( 'url' => $r['url'], 'page' => sap_ctx_title( $ctx, $r['url'] ), 'title' => mb_substr( $r['title'], 0, 70 ), 'impr' => sap_ctx_impr( $ctx, $r['url'] ) );
+		$base = array( 'url' => $r['url'], 'page' => sap_ctx_title( $ctx, $r['url'] ), 'title' => mb_substr( $r['title'], 0, 120 ), 'impr' => sap_ctx_impr( $ctx, $r['url'] ) );
 		if ( '' === $r['title'] ) {
 			$lists['no_title'][] = $base;
 		} elseif ( count( $titles[ sap_norm_text( $r['title'] ) ] ) > 1 ) {
@@ -1469,12 +944,12 @@ function sap_detect_crawl_meta( $ctx ) {
 		}
 	}
 	$details = array(
-		'no_title' => 'برای هر صفحه تایتل یکتا با کلمه اصلی در ابتدا بنویسید (فیلد عنوان سئو رنک‌مث یا الگوی عنوان نوع محتوا).',
-		'dup'      => 'تایتل‌های تکراری باعث سردرگمی گوگل و کنیبالیزیشن می‌شوند. برای صفحات صفحه‌بندی/فیلتر، کنونیکال یا noindex را بررسی کنید و بقیه را یکتا کنید.',
-		'no_meta'  => 'متا دیسکریپشن ترغیب‌کننده (۱۲۰ تا ۱۵۵ کاراکتر) با کلمه اصلی و مزیت روشن بنویسید؛ اولویت با صفحات دارای نمایش است.',
-		'no_h1'    => 'هر صفحه یک H1 شامل کلمه اصلی داشته باشد؛ در قالب‌های ووکامرس عنوان دسته/محصول معمولاً H1 است — قالب را بررسی کنید.',
-		'multi_h1' => 'فقط یک H1 در صفحه باشد؛ بقیه را به H2 تبدیل کنید (معمولاً لوگو یا ویجت‌های قالب H1 گرفته‌اند).',
-		'long'     => 'تایتل در نتایج گوگل بریده می‌شود؛ کلمه اصلی و پیام اصلی را در ۵۵ تا ۶۰ کاراکتر اول قرار دهید.',
+		'no_title' => "این صفحات در نتیجه گوگل عنوان مشخصی ندارند.\n۱. با «ویرایش در وردپرس» صفحه را باز کنید.\n۲. در جعبه رنک‌مث «ویرایش اسنیپت» را بزنید و عنوانی بنویسید که با کلمه اصلی شروع شود (تا ۶۰ حرف).",
+		'dup'      => "چند صفحه عنوان سئوی یکسان دارند و گوگل نمی‌داند کدام را نشان بدهد.\n۱. ردیف‌های با «عنوان فعلی» یکسان را کنار هم ببینید.\n۲. صفحه اصلیِ موضوع عنوان فعلی را نگه دارد.\n۳. برای بقیه در رنک‌مث › ویرایش اسنیپت عنوان متفاوتی متناسب با محتوای خودشان بنویسید.",
+		'no_meta'  => "گوگل زیر عنوان این صفحات یک تکه متن تصادفی نشان می‌دهد.\n۱. صفحه را ویرایش کنید و در رنک‌مث «ویرایش اسنیپت» را بزنید.\n۲. توضیحی ۱۲۰ تا ۱۵۵ حرفی بنویسید که مزیت صفحه و دلیل کلیک را بگوید.\n۳. از صفحات پرنمایش بالای فهرست شروع کنید.",
+		'no_h1'    => "این صفحات تیتر اصلی (H1) ندارند.\n۱. صفحه را ویرایش کنید؛ اگر با المنتور است، اولین تیتر را انتخاب و تگ HTML آن را H1 کنید.\n۲. در دسته و محصول ووکامرس H1 همان عنوان صفحه است؛ اگر نیست، تنظیم قالب آن را مخفی کرده.",
+		'multi_h1' => "هر صفحه فقط یک تیتر اصلی لازم دارد.\n۱. در صفحه ویرایش، تیترهای H1 اضافه را به H2 تغییر دهید.\n۲. اگر در همه صفحات تکرار شده، لوگو یا ابزارک قالب H1 گرفته و باید یک بار در قالب اصلاح شود.",
+		'long'     => "گوگل انتهای این عنوان‌ها را می‌بُرد.\n۱. در رنک‌مث › ویرایش اسنیپت عنوان را تا ۶۰ حرف کوتاه کنید.\n۲. کلمه اصلی و مزیت مهم را اول بیاورید و نام سایت یا کلمات تکراری آخر را بردارید.",
 	);
 	$out = array();
 	foreach ( $checks as $k => $def ) {
@@ -1487,88 +962,11 @@ function sap_detect_crawl_meta( $ctx ) {
 			'title'    => '%s ' . $def[0],
 			'detail'   => $details[ $k ],
 			'severity' => $def[1],
-			'cols'     => array( 'page' => 'صفحه', 'title' => 'تایتل', 'impr' => 'نمایش' ),
+			'cols'     => array( 'title' => 'عنوان فعلی', 'impr' => 'نمایش' ),
 			'per_item' => $def[2],
 		) ) );
 	}
 	return $out;
-}
-
-/**
- * The page's main query (most impressions) is not in its title.
- */
-function sap_detect_kw_title( $ctx ) {
-	$min = (int) $ctx['settings']['min_impressions'];
-	$out = array();
-	foreach ( sap_crawl_pages( $ctx ) as $r ) {
-		$p = sap_norm_url( $r['url'] );
-		if ( '' === $r['title'] || empty( $ctx['by_page'][ $p ] ) ) {
-			continue;
-		}
-		$rows = array_values( array_filter( $ctx['by_page'][ $p ], function ( $q ) use ( $ctx ) {
-			return ! sap_is_brand( $q['query'], $ctx['project'] );
-		} ) );
-		if ( ! $rows ) {
-			continue;
-		}
-		$top = sap_sort( $rows, 'impressions' )[0];
-		if ( $top['impressions'] < $min ) {
-			continue;
-		}
-		$title_key = sap_kw_key( $r['title'] );
-		$missing   = array_filter( sap_tokens( $top['query'] ), function ( $w ) use ( $title_key ) {
-			return false === mb_strpos( $title_key, $w );
-		} );
-		if ( ! $missing ) {
-			continue;
-		}
-		$out[] = array(
-			'key'        => $p,
-			'context'    => 'onpage',
-			'title'      => sprintf( 'افزودن کلمه «%s» به تایتل سئوی صفحه %s', $top['query'], '«' . sap_ctx_title( $ctx, $r['url'] ) . '»' ),
-			'detail'     => sprintf( "پرنمایش‌ترین کوئری این صفحه در تایتل آن نیامده است.\nتایتل فعلی: %s\nکلمات غایب: %s", $r['title'], implode( '، ', $missing ) ),
-			'url'        => $r['url'],
-			'keyword'    => $top['query'],
-			'evidence'   => array(
-				'cols'  => array( 'm' => 'شاخص', 'v' => 'مقدار' ),
-				'items' => array(
-					array( 'm' => 'نمایش کوئری', 'v' => $top['impressions'] ),
-					array( 'm' => 'جایگاه', 'v' => round( $top['position'], 1 ) ),
-					array( 'm' => 'CTR', 'v' => sap_pct( $top['ctr'] ) ),
-				),
-			),
-			'impact'     => $top['impressions'] * 0.01,
-			'confidence' => 0.6,
-			'effort'     => 0.5,
-		);
-	}
-	return array_slice( sap_sort( $out, 'impact' ), 0, 40 );
-}
-
-/**
- * Thin indexable pages that already get impressions.
- */
-function sap_detect_thin( $ctx ) {
-	$min   = (int) $ctx['settings']['min_impressions'] * 2;
-	$items = array();
-	foreach ( sap_crawl_pages( $ctx ) as $r ) {
-		$impr = sap_ctx_impr( $ctx, $r['url'] );
-		if ( $r['words'] > 0 && $r['words'] < 300 && $impr >= $min && '/' !== ( wp_parse_url( $r['url'], PHP_URL_PATH ) ?: '/' ) ) {
-			$items[] = array( 'url' => $r['url'], 'page' => sap_short_url( $r['url'], 60 ), 'words' => $r['words'], 'impr' => $impr );
-		}
-	}
-	if ( ! $items ) {
-		return array();
-	}
-	return sap_crawl_list_findings( $ctx, $items, array(
-		'key'      => 'thin',
-		'context'  => 'content_update',
-		'title'    => 'تقویت محتوای %s صفحه کم‌حجم که نمایش دارند',
-		'detail'   => 'این صفحات کمتر از ۳۰۰ کلمه دارند ولی گوگل آن‌ها را نمایش می‌دهد. برای دسته‌ها متن معرفی و راهنمای خرید، برای محصولات توضیحات یکتا، مشخصات و FAQ اضافه کنید.',
-		'severity' => 35,
-		'cols'     => array( 'page' => 'صفحه', 'words' => 'تعداد کلمه', 'impr' => 'نمایش' ),
-		'per_item' => 0.75,
-	) );
 }
 
 /**
@@ -1592,10 +990,10 @@ function sap_detect_weak_links( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'weak',
 		'context'  => 'internal_links',
-		'title'    => 'لینک‌سازی داخلی به %s صفحه پرتقاضا با لینک ورودی کم',
-		'detail'   => 'این صفحات نمایش خوبی دارند ولی لینک داخلی کمی می‌گیرند یا عمق آن‌ها زیاد است. از مقالات و دسته‌های مرتبط با انکر کلمه اصلی به آن‌ها لینک بدهید و در صورت امکان در منو/دسته والد قرار دهید.',
+		'title'    => '%s صفحه پربازدید لینک داخلی کمی دارد',
+		'detail'   => "این صفحات در گوگل دیده می‌شوند ولی از داخل سایت لینک کمی می‌گیرند.\n۱. دو یا سه نوشته یا دسته هم‌موضوع را پیدا کنید (تب اتوماسیون › لینک داخلی پیشنهاد آماده دارد).\n۲. داخل متن همان‌ها، روی کلمه اصلی صفحه لینک بدهید.\n۳. اگر عمق صفحه ۴ یا بیشتر است، آن را به دسته والد یا منو اضافه کنید.",
 		'severity' => 40,
-		'cols'     => array( 'page' => 'صفحه', 'inlinks' => empty( $ctx['crawl_links'] ) ? 'لینک ورودی' : 'لینک از متن', 'depth' => 'عمق', 'impr' => 'نمایش' ),
+		'cols'     => array( 'inlinks' => empty( $ctx['crawl_links'] ) ? 'لینک ورودی' : 'لینک از متن', 'depth' => 'فاصله از صفحه اصلی (کلیک)', 'impr' => 'نمایش' ),
 		'per_item' => 0.25,
 	) );
 }
@@ -1621,11 +1019,11 @@ function sap_detect_noindex_impr( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'        => 'noidx',
 		'context'    => 'technical',
-		'title'      => 'بررسی %s صفحه غیرقابل‌ایندکس که هنوز در گوگل نمایش دارند',
-		'detail'     => 'این صفحات noindex یا کنونیکال‌شده به صفحه دیگری هستند ولی گوگل هنوز نشانشان می‌دهد. اگر عمدی نیست (مثلاً دسته مهمی noindex شده)، تنظیمات رنک‌مث را اصلاح کنید؛ اگر عمدی است، از ایندکس خارج شدن را پیگیری کنید.',
+		'title'      => '%s صفحه noindex است ولی در گوگل دیده می‌شود',
+		'detail'     => "این صفحات noindex یا کنونیکال به آدرس دیگری دارند ولی هنوز در گوگل دیده می‌شوند.\n۱. ببینید این صفحه باید در گوگل باشد یا نه.\n۲. اگر باید باشد: صفحه را ویرایش کنید، در جعبه رنک‌مث زبانه «پیشرفته» را باز کنید و Robots Meta را روی Index بگذارید (کنونیکال هم خالی یا آدرس خودش باشد).\n۳. اگر عمدی است، «مشکل نیست» را بزنید تا دوباره نیاید.",
 		'severity'   => 40,
 		'confidence' => 0.5,
-		'cols'       => array( 'page' => 'صفحه', 'why' => 'دلیل', 'impr' => 'نمایش' ),
+		'cols'       => array( 'why' => 'دلیل', 'impr' => 'نمایش' ),
 		'per_item'   => 0.1,
 	) );
 }
@@ -1647,10 +1045,10 @@ function sap_detect_slow( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'slow',
 		'context'  => 'technical',
-		'title'    => 'بهبود زمان پاسخ سرور در %s صفحه (بیش از ۱٫۵ ثانیه)',
-		'detail'   => 'TTFB بالا روی LCP و خزش اثر می‌گذارد. کش صفحه (LiteSpeed/WP Rocket)، کش آبجکت (Redis)، کوئری‌های سنگین ووکامرس و منابع هاست را بررسی کنید.',
+		'title'    => 'سرور برای %s صفحه کند پاسخ می‌دهد',
+		'detail'   => "سرور برای شروع ارسال این صفحات بیشتر از ۱٫۵ ثانیه وقت می‌گیرد.\n۱. افزونه کش (LiteSpeed Cache یا WP Rocket) را روشن کنید و مطمئن شوید این آدرس‌ها استثنا نشده‌اند.\n۲. از هاست بخواهید Redis Object Cache را فعال کند.\n۳. اگر فقط همین صفحات کندند، ابزارک یا شورت‌کد سنگین آن‌ها را پیدا کنید.",
 		'severity' => 30,
-		'cols'     => array( 'page' => 'صفحه', 'rt' => 'زمان پاسخ (ثانیه)', 'impr' => 'نمایش' ),
+		'cols'     => array( 'rt' => 'زمان پاسخ (ثانیه)', 'impr' => 'نمایش' ),
 		'per_item' => 0.05,
 	) );
 }
@@ -1696,8 +1094,8 @@ function sap_detect_schema( $ctx ) {
 				$missing[] = $type;
 			}
 		}
-		if ( $missing || $p['schema_errors'] ) {
-			$items[] = array( 'url' => $p['url'], 'page' => sap_short_url( $p['url'], 60 ), 'missing' => implode( '، ', $missing ), 'errors' => $p['schema_errors'], 'have' => implode( '، ', array_slice( $p['schema'], 0, 5 ) ), 'impr' => sap_ctx_impr( $ctx, $p['url'] ) );
+		if ( $missing || ! empty( $p['schema_errors'] ) ) {
+			$items[] = array( 'url' => $p['url'], 'page' => sap_short_url( $p['url'], 60 ), 'missing' => implode( '، ', $missing ), 'errors' => ( $p['schema_errors'] ?? 0 ), 'have' => implode( '، ', array_slice( $p['schema'], 0, 5 ) ), 'impr' => sap_ctx_impr( $ctx, $p['url'] ) );
 		}
 	}
 	if ( ! $items ) {
@@ -1706,34 +1104,10 @@ function sap_detect_schema( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'schema',
 		'context'  => 'onpage',
-		'title'    => 'اصلاح اسکیمای %s صفحه کلیدی',
-		'detail'   => 'این صفحات اسکیمای لازمِ نوع خودشان را ندارند یا JSON-LD خراب دارند (Product و Offer برای محصول، Article برای مقاله، BreadcrumbList برای همه). در Rank Math › Schema نوع مناسب را تنظیم کنید و با Rich Results Test بررسی کنید.',
+		'title'    => '%s صفحه اسکیمای لازم را ندارد',
+		'detail'   => "گوگل با اسکیما نوع صفحه را می‌فهمد و ستاره، قیمت و مسیر صفحه را در نتایج نشان می‌دهد.\n۱. تب اتوماسیون › اسکیما را باز کنید و آدرس صفحه را بدهید؛ کد آماده می‌شود و با یک کلیک در صفحه قرار می‌گیرد.\n۲. راه دستی: صفحه را ویرایش کنید، رنک‌مث › Schema و نوع لازم همان ردیف را بسازید.\n۳. آدرس را در Rich Results Test گوگل بررسی کنید.",
 		'severity' => 40,
-		'cols'     => array( 'page' => 'صفحه', 'missing' => 'اسکیمای لازم', 'have' => 'اسکیمای فعلی', 'errors' => 'خطای JSON-LD' ),
-		'per_item' => 0.25,
-	) );
-}
-
-/**
- * Images without alt text in the content of key pages.
- */
-function sap_detect_img_alt( $ctx ) {
-	$items = array();
-	foreach ( (array) ( $ctx['pages']['pages'] ?? array() ) as $p ) {
-		if ( $p['no_alt'] >= 2 ) {
-			$items[] = array( 'url' => $p['url'], 'page' => sap_short_url( $p['url'], 60 ), 'no_alt' => $p['no_alt'], 'images' => $p['images'], 'impr' => sap_ctx_impr( $ctx, $p['url'] ) );
-		}
-	}
-	if ( ! $items ) {
-		return array();
-	}
-	return sap_crawl_list_findings( $ctx, $items, array(
-		'key'      => 'alt',
-		'context'  => 'onpage',
-		'title'    => 'افزودن متن Alt به تصاویر %s صفحه کلیدی',
-		'detail'   => 'Alt توصیفی با کلمه مرتبط هم برای دسترس‌پذیری و هم برای دیده شدن در جستجوی تصاویر لازم است.',
-		'severity' => 20,
-		'cols'     => array( 'page' => 'صفحه', 'no_alt' => 'بدون Alt', 'images' => 'کل تصاویر' ),
+		'cols'     => array( 'missing' => 'اسکیمای لازم', 'have' => 'اسکیمای فعلی', 'errors' => 'خطای JSON-LD' ),
 		'per_item' => 0.25,
 	) );
 }
@@ -1765,8 +1139,8 @@ function sap_detect_cwv( $ctx ) {
 		$out[] = array(
 			'key'      => sap_norm_url( $c['url'] ),
 			'context'  => 'technical',
-			'title'    => sprintf( 'بهبود Core Web Vitals موبایل %s (%s)', '«' . sap_ctx_title( $ctx, $c['url'] ) . '»', implode( '، ', array_column( $bad, 'm' ) ) ),
-			'detail'   => 'بر اساس PageSpeed Insights (داده واقعی کاربران کروم در صورت وجود). برای LCP: بهینه‌سازی و preload تصویر اصلی و کش صفحه؛ برای INP: کاهش جاوااسکریپت سنگین افزونه‌ها؛ برای CLS: ابعاد مشخص برای تصاویر و بنرها.',
+			'title'    => sprintf( 'سرعت موبایل %s ضعیف است (%s)', '«' . sap_ctx_title( $ctx, $c['url'] ) . '»', implode( '، ', array_column( $bad, 'm' ) ) ),
+			'detail'   => "صفحه روی موبایل دیر آماده می‌شود یا هنگام باز شدن جابه‌جا می‌شود.\n۱. LCP (نمایش محتوای اصلی): تصویر بالای صفحه را WebP و کم‌حجم کنید و lazy load آن را بردارید.\n۲. INP (پاسخ به لمس): اسکریپت چت، پاپ‌آپ و افزونه‌های اضافه را حذف یا با تأخیر بارگذاری کنید.\n۳. CLS (جابه‌جایی): برای تصویرها و بنرها عرض و ارتفاع مشخص بگذارید.",
 			'url'      => $c['url'],
 			'evidence' => array( 'cols' => array( 'm' => 'شاخص', 'v' => 'مقدار (p75)', 'cat' => 'وضعیت' ), 'items' => $bad ),
 			'severity' => $poor ? 55 : 35,
@@ -1776,75 +1150,3 @@ function sap_detect_cwv( $ctx ) {
 	return $out;
 }
 
-/**
- * The target page of a keyword is not the page Google ranks best for it:
- * possible cannibalization, or the map points at the wrong page.
- */
-function sap_detect_kw_rank_mismatch( $ctx ) {
-	$out = array();
-	foreach ( sap_keymap_rank_conflicts( $ctx['project'], max( 5, (int) $ctx['settings']['min_impressions'] / 2 ) ) as $c ) {
-		$out[] = array(
-			'key'        => 'rm:' . sap_kw_key( $c['kw'] ),
-			'context'    => 'content_update',
-			'title'      => sprintf( 'کلمه «%s»: گوگل به‌جای «%s»، صفحه «%s» را بالاتر نشان می‌دهد', $c['kw'], $c['title'], $c['other_title'] ),
-			'detail'     => sprintf( 'صفحه هدف در نقشه کلمات %s، ولی «%s» جایگاه %s با %s نمایش دارد. احتمال کنیبال: سریع بررسی کنید. اگر صفحه دیگر بهتر جواب نیت را می‌دهد، صفحه هدف را در نقشه کلمات عوض کنید؛ وگرنه کلمه را از تایتل/H1 صفحه دیگر بردارید، از آن به صفحه هدف با همین انکر لینک بدهید و محتوای صفحه هدف را تقویت کنید.', null === $c['pos'] ? 'برای این کلمه اصلاً رتبه ندارد' : 'در جایگاه ' . sap_num( $c['pos'], 1 ) . ' است', $c['other_title'], sap_num( $c['other_pos'], 1 ), sap_num( $c['other_impr'] ) ),
-			'url'        => $c['url'],
-			'keyword'    => $c['kw'],
-			'evidence'   => array(
-				'cols'    => array( 'page' => 'صفحه', 'role' => 'نقش', 'pos' => 'جایگاه', 'impr' => 'نمایش' ),
-				'items'   => array(
-					array( 'url' => $c['url'], 'page' => $c['title'], 'role' => 'صفحه هدف (نقشه کلمات)', 'pos' => null === $c['pos'] ? '—' : $c['pos'], 'impr' => $c['impr'] ),
-					array( 'url' => $c['other'], 'page' => $c['other_title'], 'role' => 'صفحه رقیب در گوگل', 'pos' => $c['other_pos'], 'impr' => $c['other_impr'] ),
-				),
-			),
-			'severity'   => min( 70, 35 + (int) round( $c['other_impr'] / 20 ) ),
-			'confidence' => 0.7,
-			'effort'     => 1,
-		);
-	}
-	return $out;
-}
-
-/**
- * Internal links whose anchor is the keyword of one page but point to another:
- * they tell Google the wrong page is the answer for that keyword.
- */
-function sap_detect_anchor_mismatch( $ctx ) {
-	$by = array();
-	foreach ( (array) ( $ctx['pages']['pages'] ?? array() ) as $src => $p ) {
-		foreach ( (array) ( $p['links'] ?? array() ) as $l ) {
-			$core   = sap_kw_core( (string) ( $l[1] ?? '' ) );
-			$owners = (array) ( $ctx['kw_index']['primary'][ $core ] ?? array() );
-			if ( '' === $core || 1 !== count( $owners ) ) {
-				continue;
-			}
-			$to    = sap_norm_url( (string) $l[0] );
-			$owner = $owners[0];
-			if ( $to === $owner || $src === $owner || '' === $to ) {
-				continue;
-			}
-			$by[ $core ][] = array( 'src' => $p['url'] ?? $src, 'anchor' => $l[1], 'to' => $l[0], 'owner' => $ctx['keymap'][ $owner ]['url'] );
-		}
-	}
-	$out = array();
-	foreach ( array_slice( $by, 0, 15, true ) as $core => $links ) {
-		$owner = $links[0]['owner'];
-		$items = array();
-		foreach ( array_slice( $links, 0, 8 ) as $l ) {
-			$items[] = array( 'url' => $l['src'], 'page' => sap_ctx_title( $ctx, $l['src'] ), 'anchor' => $l['anchor'], 'to' => sap_ctx_title( $ctx, $l['to'] ) );
-		}
-		$out[] = array(
-			'key'        => 'am:' . $core,
-			'context'    => 'internal_links',
-			'title'      => sprintf( 'انکر «%s» به صفحه اشتباه لینک شده (%s لینک)', $links[0]['anchor'], sap_num( count( $links ) ) ),
-			'detail'     => sprintf( 'این عبارت کلمه اصلی «%s» در نقشه کلمات است، ولی لینک‌ها با همین انکر به صفحه دیگری می‌روند و به گوگل سیگنال اشتباه می‌دهند. مقصد لینک‌ها را به صفحه صاحب کلمه عوض کنید یا انکر را متناسب با صفحه مقصد تغییر دهید.', sap_ctx_title( $ctx, $owner ) ),
-			'url'        => $owner,
-			'keyword'    => (string) $links[0]['anchor'],
-			'evidence'   => array( 'cols' => array( 'page' => 'صفحه مبدأ', 'anchor' => 'انکر', 'to' => 'مقصد فعلی' ), 'items' => $items ),
-			'severity'   => min( 55, 25 + 5 * count( $links ) ),
-			'confidence' => 0.8,
-			'effort'     => 0.25 * min( 8, count( $links ) ),
-		);
-	}
-	return $out;
-}

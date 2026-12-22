@@ -361,35 +361,12 @@ function sap_client_insights( $project ) {
 	}
 
 	$fnames   = wp_list_pluck( $ctx, 'name', 'id' );
-	$findings = array();
-	foreach ( array_slice( sap_findings( $pid, array( 'status' => 'open', 'limit' => 40 ) ), 0, 40 ) as $x ) {
-		if ( $x['task_id'] ) {
-			continue;
-		}
-		$findings[] = array(
-			'id'       => (int) $x['id'],
-			'title'    => $x['title'],
-			'detail'   => wp_trim_words( wp_strip_all_tags( (string) $x['detail'] ), 40, '…' ),
-			'category' => $x['context'],
-			'url'      => (string) $x['url'],
-			'keyword'  => (string) $x['keyword'],
-			'impact'   => (float) $x['impact'],
-			'score'    => (float) $x['score'],
-			'focus'    => $fnames[ $x['focus_id'] ] ?? '',
-		);
-		if ( count( $findings ) >= 15 ) {
-			break;
-		}
-	}
-	usort( $findings, function ( $a, $b ) {
-		return $b['score'] <=> $a['score'];
-	} );
 	return array(
 		'sokan'    => SAP_VERSION,
 		'period'   => array( 'key' => $period, 'label' => sap_period_label( $period ) ),
 		'team'     => array_values( $people ),
 		'focuses'  => $focuses,
-		'findings' => $findings,
+		'findings' => array(), // Kept for older connectors; the list itself is gone.
 		'scope'    => sap_client_scope( $project ),
 	);
 }

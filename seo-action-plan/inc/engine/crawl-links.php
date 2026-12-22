@@ -428,7 +428,7 @@ function sap_redirect_audit( $project ) {
 		} );
 		$groups['links_to_redirect'] = array(
 			'title' => 'لینک‌های داخلی که به ریدایرکت می‌روند',
-			'why'   => 'هر لینک به آدرس ریدایرکت‌شده یک درخواست اضافه برای گوگل و کاربر است و بخشی از اعتبار لینک در مسیر کم می‌شود. لینک را در همان صفحه مبدا مستقیم به آدرس نهایی عوض کنید (لینک‌های منو/فوتر یک بار در قالب اصلاح می‌شوند).',
+			'why'   => "هر کلیک روی این لینک‌ها یک پرش اضافه دارد.\n۱. صفحه‌ای را که لینک در آن است باز کنید.\n۲. آدرس لینک را با «آدرس درست» عوض کنید.\n۳. لینک‌های منو و فوتر را یک بار از نمایش › فهرست‌ها اصلاح کنید.",
 			'sev'   => 'warn',
 			'items' => array_values( $g ),
 		);
@@ -477,7 +477,7 @@ function sap_redirect_audit( $project ) {
 		} );
 		$groups['broken'] = array(
 			'title' => 'لینک‌های شکسته (به صفحات 404 / 410 / 5xx)',
-			'why'   => 'کاربر به بن‌بست می‌رسد و گوگل بودجه خزش را هدر می‌دهد. در صفحه مبدا لینک را به صفحه درست عوض یا حذف کنید؛ اگر آدرس مقصد کلیک/بک‌لینک داشته، ریدایرکت ۳۰۱ به مرتبط‌ترین صفحه بگذارید.',
+			'why'   => "کاربر روی این لینک‌ها به صفحه خطا می‌رسد.\n۱. صفحه‌ای را که لینک در آن است باز کنید.\n۲. لینک را به صفحه درست عوض یا حذف کنید.",
 			'sev'   => 'bad',
 			'items' => array_values( $g ),
 		);
@@ -490,7 +490,7 @@ function sap_redirect_audit( $project ) {
 	if ( $items ) {
 		$groups['chains'] = array(
 			'title' => 'زنجیره و حلقه ریدایرکت',
-			'why'   => 'گوگل چند پرش را دنبال می‌کند ولی هر پرش کندی و ریسک دارد؛ حلقه یعنی صفحه هرگز باز نمی‌شود. در افزونه ریدایرکت، آدرس اول را مستقیم به مقصد نهایی ببرید و لینک‌های داخلی را هم به مقصد نهایی عوض کنید.',
+			'why'   => "آدرس چند بار پشت سر هم ریدایرکت می‌شود.\n۱. در افزونه ریدایرکت، مقصد قانون اول را مستقیم «مقصد نهایی» بگذارید.\n۲. اگر نوشته «حلقه»، قانونی را که به عقب برمی‌گردد حذف کنید.",
 			'sev'   => 'bad',
 			'items' => $items,
 		);
@@ -503,7 +503,7 @@ function sap_redirect_audit( $project ) {
 	if ( $items ) {
 		$groups['dead_end'] = array(
 			'title' => 'ریدایرکت به صفحه خطا',
-			'why'   => 'ریدایرکت به صفحه‌ای می‌رود که خودش 404/410 است؛ اعتبار آدرس قدیمی کاملاً از دست می‌رود. مقصد را به یک صفحه زنده و مرتبط عوض کنید.',
+			'why'   => "ریدایرکت به صفحه‌ای می‌رود که خودش وجود ندارد.\n۱. قانون را در افزونه ریدایرکت باز کنید.\n۲. مقصد را یک صفحه زنده و مرتبط بگذارید.",
 			'sev'   => 'bad',
 			'items' => $items,
 		);
@@ -525,7 +525,7 @@ function sap_redirect_audit( $project ) {
 	if ( $temp ) {
 		$groups['temp'] = array(
 			'title' => 'ریدایرکت موقت (302/307) به‌جای دائمی',
-			'why'   => 'ریدایرکت موقت به گوگل می‌گوید آدرس قدیمی برمی‌گردد، پس آدرس قدیمی در ایندکس می‌ماند و اعتبار کامل منتقل نمی‌شود. اگر جابه‌جایی دائمی است، نوع را ۳۰۱ کنید.',
+			'why'   => "ریدایرکت موقت به گوگل می‌گوید آدرس قدیمی برمی‌گردد و اعتبارش منتقل نمی‌شود.\n۱. قانون را در افزونه ریدایرکت باز کنید.\n۲. نوع را از ۳۰۲ به ۳۰۱ تغییر دهید و ذخیره کنید.\n۳. اگر جابه‌جایی واقعاً موقتی است، «مشکل نیست» را بزنید.",
 			'sev'   => 'warn',
 			'items' => array_values( $temp ),
 		);
@@ -572,7 +572,7 @@ function sap_redirect_audit( $project ) {
 		if ( $hide ) {
 			$groups['hides_live'] = array(
 				'title' => 'ریدایرکت روی صفحه‌ای که هنوز منتشر است',
-				'why'   => 'برای این آدرس‌ها در افزونه ریدایرکت قانون هست، ولی همان آدرس هنوز یک صفحه منتشرشده در وردپرس است؛ کاربر و گوگل هرگز آن صفحه را نمی‌بینند و محتوایش هدر است. یا ریدایرکت را حذف کنید یا صفحه را پیش‌نویس/ادغام کنید.',
+				'why'   => "این صفحه در وردپرس منتشر است، اما یک قانون ریدایرکت روی آدرسش هست و هیچ‌کس نمی‌تواند آن را ببیند.\n۱. ببینید کدام درست است: خود صفحه یا مقصد ریدایرکت.\n۲. اگر صفحه لازم است: «قانون ریدایرکت» را باز و حذف کنید.\n۳. اگر صفحه لازم نیست: با «ویرایش در وردپرس» آن را پیش‌نویس کنید و ریدایرکت را نگه دارید.",
 				'sev'   => 'bad',
 				'items' => $hide,
 			);
@@ -580,7 +580,7 @@ function sap_redirect_audit( $project ) {
 		if ( $bad ) {
 			$groups['bad_target'] = array(
 				'title' => 'قانون ریدایرکت با مقصد نادرست',
-				'why'   => 'مقصد این قانون‌ها طبق خزش خطا، ریدایرکت یا غیرقابل‌ایندکس است. مقصد را به آدرس نهایی و قابل‌ایندکس عوض کنید.',
+				'why'   => "مقصد این قانون‌ها خطا می‌دهد، خودش ریدایرکت است یا noindex شده.\n۱. «قانون ریدایرکت» را باز کنید.\n۲. مقصد را یک صفحه زنده و قابل ایندکس بگذارید.",
 				'sev'   => 'bad',
 				'items' => $bad,
 			);
@@ -596,7 +596,7 @@ function sap_redirect_audit( $project ) {
 		if ( $home >= 5 && $home >= 0.2 * max( 1, $all ) ) {
 			$groups['to_home'] = array(
 				'title' => sprintf( '%s ریدایرکت به صفحه اصلی', sap_num( $home ) ),
-				'why'   => 'گوگل ریدایرکت انبوه صفحات حذف‌شده به صفحه اصلی را «Soft 404» حساب می‌کند و اعتبارشان منتقل نمی‌شود. هر آدرس را به مرتبط‌ترین دسته/محصول ببرید و اگر جایگزینی ندارد، ۴۱۰ بدهید.',
+				'why'   => "گوگل ریدایرکت انبوه صفحات حذف‌شده به صفحه اصلی را خطای ۴۰۴ حساب می‌کند.\n۱. از آدرس‌های پربازدید شروع کنید.\n۲. مقصد را مرتبط‌ترین دسته یا محصول بگذارید («مقصد پیشنهادی» کمک می‌کند).\n۳. اگر جایگزینی ندارد، نوع را ۴۱۰ کنید.",
 				'sev'   => 'warn',
 				'items' => $home_items,
 			);
@@ -623,7 +623,7 @@ function sap_redirect_audit( $project ) {
 			unset( $l );
 			$groups['hits_404'] = array(
 				'title' => 'آدرس‌های 404 که هنوز بازدید می‌گیرند (مانیتور 404)',
-				'why'   => 'این آدرس‌ها طبق مانیتور 404 افزونه سئو بارها باز شده‌اند (از گوگل، بک‌لینک یا لینک قدیمی). برای هرکدام ریدایرکت ۳۰۱ به مرتبط‌ترین صفحه بگذارید؛ آدرس‌های بی‌ربط/اسپم نیاز به کاری ندارند.',
+				'why'   => "صفحه‌ای با این آدرس نیست ولی هنوز کسانی آن را باز می‌کنند (از گوگل، سایت‌های دیگر یا لینک قدیمی).\n۱. رنک‌مث › تغییر مسیرها › افزودن را باز کنید.\n۲. آدرس را به‌عنوان مبدأ و «مقصد پیشنهادی» یا نزدیک‌ترین صفحه را به‌عنوان مقصد بگذارید، نوع ۳۰۱.\n۳. آدرس‌های بی‌ربط و اسپم را رها کنید.",
 				'sev'   => 'warn',
 				'items' => array_slice( $logs, 0, 100 ),
 			);
@@ -716,15 +716,15 @@ function sap_detect_broken_links( $ctx ) {
 	}
 	$items = array();
 	foreach ( (array) $ctx['crawl_links']['broken'] as $l ) {
-		$items[] = array( 'url' => $l['s'], 'page' => sap_ctx_title( $ctx, $l['s'] ), 'to' => sap_short_url( $l['d'], 50 ), 'anchor' => '' !== $l['a'] ? $l['a'] : '(بدون انکر)', 'code' => $l['c'], 'where' => sap_link_pos_label( $l['p'] ), 'impr' => sap_ctx_impr( $ctx, $l['s'] ) );
+		$items[] = array( 'url' => $l['s'], 'page' => sap_ctx_title( $ctx, $l['s'] ), 'to' => $l['d'], 'suggest' => count( $items ) < 100 ? sap_similar_page( $ctx['project'], $l['d'] ) : '', 'anchor' => '' !== $l['a'] ? $l['a'] : '(بدون انکر)', 'code' => $l['c'], 'where' => sap_link_pos_label( $l['p'] ), 'impr' => sap_ctx_impr( $ctx, $l['s'] ) );
 	}
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'broken_links',
 		'context'  => 'technical',
-		'title'    => 'اصلاح %s لینک داخلی شکسته',
-		'detail'   => 'این لینک‌ها به صفحه 404/410/5xx می‌روند. در صفحه مبدا (ستون «صفحه») لینک را به صفحه درست عوض یا حذف کنید. لینک‌های «منو/فوتر/سایدبار» یک بار در قالب یا فهرست‌ها اصلاح می‌شوند.',
+		'title'    => '%s لینک خراب داخل صفحات سایت',
+		'detail'   => "این لینک‌ها کاربر را به صفحه خطا می‌برند. نام صفحه بالای هر ردیف، جایی است که لینک خراب داخل آن قرار دارد.\n۱. با «ویرایش در وردپرس» همان صفحه را باز کنید.\n۲. «متن لینک» را در صفحه پیدا کنید (Ctrl+F).\n۳. لینک را به «مقصد پیشنهادی» عوض کنید، یا اگر جایگزینی نیست لینک را بردارید.\n۴. اگر «جای لینک» منو یا فوتر است: نمایش › فهرست‌ها یا ابزارک‌ها، یک بار اصلاح کنید.",
 		'severity' => 65,
-		'cols'     => array( 'page' => 'صفحه', 'anchor' => 'انکر', 'to' => 'لینک شکسته', 'code' => 'کد', 'where' => 'محل' ),
+		'cols'     => array( 'anchor' => 'متن لینک', 'to' => 'لینک خراب', 'suggest' => 'مقصد پیشنهادی', 'code' => 'کد خطا', 'where' => 'جای لینک' ),
 		'per_item' => 0.05,
 	) );
 }
@@ -740,7 +740,7 @@ function sap_detect_links_to_redirect( $ctx ) {
 	$items  = array();
 	foreach ( (array) $ctx['crawl_links']['redirect'] as $l ) {
 		$to      = $chains[ sap_norm_url( $l['d'] ) ]['to'] ?? (string) ( $ctx['crawl_by_url'][ sap_norm_url( $l['d'] ) ]['redirect'] ?? '' );
-		$items[] = array( 'url' => $l['s'], 'page' => sap_ctx_title( $ctx, $l['s'] ), 'anchor' => '' !== $l['a'] ? $l['a'] : '(بدون انکر)', 'from' => sap_short_url( $l['d'], 45 ), 'to' => '' !== $to ? sap_short_url( $to, 45 ) : '؟', 'where' => sap_link_pos_label( $l['p'] ), 'impr' => sap_ctx_impr( $ctx, $l['s'] ) );
+		$items[] = array( 'url' => $l['s'], 'page' => sap_ctx_title( $ctx, $l['s'] ), 'anchor' => '' !== $l['a'] ? $l['a'] : '(بدون انکر)', 'from' => $l['d'], 'to' => $to, 'where' => sap_link_pos_label( $l['p'] ), 'impr' => sap_ctx_impr( $ctx, $l['s'] ) );
 	}
 	if ( count( $items ) < 3 ) {
 		return array();
@@ -748,10 +748,10 @@ function sap_detect_links_to_redirect( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'links_to_redirect',
 		'context'  => 'technical',
-		'title'    => 'اصلاح %s لینک داخلی که به آدرس ریدایرکت‌شده می‌رود',
-		'detail'   => 'آدرس لینک را در صفحه مبدا مستقیم به مقصد نهایی (ستون «آدرس درست») عوض کنید تا پرش اضافه حذف شود و اعتبار لینک کامل برسد.',
+		'title'    => '%s لینک داخلی به آدرس قدیمی می‌رود',
+		'detail'   => "این لینک‌ها به آدرس قدیمی می‌روند و بعد به آدرس تازه منتقل می‌شوند. نام صفحه بالای هر ردیف، جایی است که لینک داخل آن قرار دارد.\n۱. همان صفحه را در وردپرس باز کنید.\n۲. «متن لینک» را پیدا کنید.\n۳. آدرس لینک را با «آدرس درست» عوض کنید. لینک منو و فوتر از نمایش › فهرست‌ها.",
 		'severity' => 35,
-		'cols'     => array( 'page' => 'صفحه', 'anchor' => 'انکر', 'from' => 'لینک فعلی', 'to' => 'آدرس درست', 'where' => 'محل' ),
+		'cols'     => array( 'anchor' => 'متن لینک', 'from' => 'لینک فعلی', 'to' => 'آدرس درست', 'where' => 'جای لینک' ),
 		'per_item' => 0.04,
 	) );
 }
@@ -785,10 +785,10 @@ function sap_detect_orphans( $ctx ) {
 	return sap_crawl_list_findings( $ctx, $items, array(
 		'key'      => 'orphans',
 		'context'  => 'internal_links',
-		'title'    => 'لینک از داخل متن به %s صفحه مهمی که هیچ لینک متنی ندارد',
-		'detail'   => 'این صفحات نمایش یا اهمیت بالایی دارند ولی هیچ صفحه‌ای از داخل محتوا به آن‌ها لینک نداده (فقط منو/فوتر یا هیچ). لینک‌های داخل متن قوی‌ترین سیگنال موضوعی‌اند: از ۳ تا ۵ مقاله/دسته مرتبط با انکر کلمه اصلی صفحه لینک بدهید (اتوماسیون › لینک داخلی).',
+		'title'    => '%s صفحه مهم هیچ لینکی از داخل متن‌ها ندارد',
+		'detail'   => "هیچ متنی در سایت به این صفحات مهم لینک نداده؛ گوگل آن‌ها را کم‌اهمیت می‌بیند.\n۱. تب اتوماسیون › لینک داخلی را باز کنید؛ برای همین صفحات مبدأ و متن لینک پیشنهاد می‌دهد.\n۲. از ۳ تا ۵ نوشته یا دسته هم‌موضوع، روی کلمه اصلی صفحه لینک بدهید.",
 		'severity' => 45,
-		'cols'     => array( 'page' => 'صفحه', 'nav' => 'لینک منو/فوتر', 'depth' => 'عمق', 'impr' => 'نمایش' ),
+		'cols'     => array( 'nav' => 'لینک از منو و فوتر', 'depth' => 'فاصله از صفحه اصلی (کلیک)', 'impr' => 'نمایش' ),
 		'per_item' => 0.3,
 	) );
 }
@@ -800,7 +800,7 @@ function sap_detect_redirect_chain( $ctx ) {
 	$a     = sap_ctx_redirect_audit( $ctx );
 	$items = array();
 	foreach ( array_merge( (array) ( $a['groups']['chains']['items'] ?? array() ), (array) ( $a['groups']['dead_end']['items'] ?? array() ) ) as $c ) {
-		$items[ sap_norm_url( $c['from'] ) ] = array( 'url' => $c['from'], 'page' => sap_short_url( $c['from'], 50 ), 'to' => sap_short_url( $c['to'], 50 ), 'hops' => $c['loop'] ? 'حلقه' : sap_num( $c['hops'] ), 'end' => $c['final_code'] ?: '؟', 'impr' => sap_ctx_impr( $ctx, $c['from'] ) );
+		$items[ sap_norm_url( $c['from'] ) ] = array( 'url' => $c['from'], 'page' => sap_short_url( $c['from'], 50 ), 'to' => $c['to'], 'hops' => $c['loop'] ? 'حلقه' : sap_num( $c['hops'] ), 'end' => $c['final_code'] ?: '؟', 'impr' => sap_ctx_impr( $ctx, $c['from'] ) );
 	}
 	if ( ! $items ) {
 		return array();
@@ -808,12 +808,12 @@ function sap_detect_redirect_chain( $ctx ) {
 	return array( array(
 		'key'      => 'redirect_chain',
 		'context'  => 'technical',
-		'title'    => sprintf( 'اصلاح %s زنجیره/حلقه یا ریدایرکت به صفحه خطا', sap_num( count( $items ) ) ),
-		'detail'   => 'در افزونه ریدایرکت (رنک‌مث › Redirections) آدرس اول را مستقیم به مقصد نهایی و زنده ببرید؛ حلقه‌ها را حذف کنید و برای مقصدهای 404 یک صفحه مرتبط بگذارید. بعد لینک‌های داخلی را هم به مقصد نهایی عوض کنید.',
+		'title'    => sprintf( '%s ریدایرکت چندمرحله‌ای یا به صفحه خطا', sap_num( count( $items ) ) ),
+		'detail'   => "آدرس چند بار پشت سر هم ریدایرکت می‌شود یا به صفحه خطا می‌رسد.\n۱. «قانون ریدایرکت» همان ردیف را باز کنید.\n۲. مقصد را مستقیم «مقصد نهایی» بگذارید؛ اگر کد مقصد ۴۰۴ است، یک صفحه زنده مرتبط انتخاب کنید.\n۳. اگر نوشته «حلقه»، قانونی را که به عقب برمی‌گردد حذف کنید.",
 		'url'      => array_values( $items )[0]['url'],
 		'severity' => 60,
 		'effort'   => min( 4, max( 0.5, 0.1 * count( $items ) ) ),
-		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'page' => 'آدرس', 'to' => 'مقصد نهایی', 'hops' => 'پرش', 'end' => 'کد مقصد' ), 'items' => array_slice( array_values( $items ), 0, 40 ) ),
+		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'to' => 'مقصد نهایی', 'hops' => 'تعداد پرش', 'end' => 'کد مقصد' ), 'items' => array_slice( array_values( $items ), 0, 100 ) ),
 	) );
 }
 
@@ -826,17 +826,17 @@ function sap_detect_redirect_temp( $ctx ) {
 		return array();
 	}
 	$items = array_map( function ( $t ) use ( $ctx ) {
-		return array( 'url' => $t['url'], 'page' => sap_short_url( $t['url'], 50 ), 'to' => sap_short_url( (string) $t['to'], 50 ), 'code' => $t['code'], 'impr' => sap_ctx_impr( $ctx, $t['url'] ) );
+		return array( 'url' => $t['url'], 'page' => sap_short_url( $t['url'], 50 ), 'to' => (string) $t['to'], 'plugin' => (string) ( $t['plugin'] ?? '' ), 'code' => $t['code'], 'impr' => sap_ctx_impr( $ctx, $t['url'] ) );
 	}, $g['items'] );
 	return array( array(
 		'key'      => 'redirect_temp',
 		'context'  => 'technical',
-		'title'    => sprintf( 'تبدیل %s ریدایرکت موقت (302/307) به دائمی (301)', sap_num( count( $items ) ) ),
+		'title'    => sprintf( '%s ریدایرکت موقت باید دائمی (۳۰۱) شود', sap_num( count( $items ) ) ),
 		'detail'   => $g['why'],
 		'url'      => $items[0]['url'],
 		'severity' => 40,
 		'effort'   => min( 2, max( 0.25, 0.05 * count( $items ) ) ),
-		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'page' => 'آدرس', 'to' => 'مقصد', 'code' => 'کد' ), 'items' => array_slice( $items, 0, 40 ) ),
+		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'to' => 'مقصد', 'code' => 'کد فعلی' ), 'items' => array_slice( $items, 0, 100 ) ),
 	) );
 }
 
@@ -851,18 +851,18 @@ function sap_detect_redirect_manager( $ctx ) {
 		if ( ! $g ) {
 			continue;
 		}
-		$items = array_map( function ( $t ) {
-			return array( 'url' => $t['url'], 'page' => sap_short_url( $t['url'], 50 ), 'to' => sap_short_url( (string) ( $t['to'] ?? '' ), 50 ), 'code' => $t['code'], 'why' => $t['why'] ?? '', 'plugin' => array( 'rank_math' => 'رنک‌مث', 'redirection' => 'Redirection', 'yoast' => 'یوآست' )[ $t['plugin'] ] ?? '' );
+		$items = array_map( function ( $t ) use ( $ctx, $k ) {
+			return array( 'url' => $t['url'], 'page' => sap_short_url( $t['url'], 50 ), 'to' => (string) ( $t['to'] ?? '' ), 'code' => $t['code'], 'why' => $t['why'] ?? '', 'plugin' => (string) $t['plugin'], 'suggest' => 'to_home' === $k ? sap_similar_page( $ctx['project'], $t['url'] ) : '' );
 		}, (array) $g['items'] );
 		$out[] = array(
 			'key'      => 'rm_' . $k,
 			'context'  => 'technical',
-			'title'    => $g['title'] . ( $items ? ' (' . sap_num( count( $items ) ) . ' قانون)' : '' ),
+			'title'    => array( 'hides_live' => sprintf( '%s صفحه منتشرشده پشت ریدایرکت پنهان مانده', sap_num( count( $items ) ) ), 'bad_target' => sprintf( '%s ریدایرکت مقصد خراب دارد', sap_num( count( $items ) ) ) )[ $k ] ?? $g['title'],
 			'detail'   => $g['why'],
 			'url'      => $items[0]['url'] ?? '',
 			'severity' => $sev,
 			'effort'   => min( 3, max( 0.25, 0.1 * max( 1, count( $items ) ) ) ),
-			'evidence' => array( 'section' => 'redirects', 'cols' => array_filter( array( 'page' => 'آدرس مبدا', 'to' => 'مقصد', 'code' => 'کد', 'why' => 'bad_target' === $k ? 'مشکل' : '', 'plugin' => 'افزونه' ) ), 'items' => array_slice( $items, 0, 40 ) ),
+			'evidence' => array( 'section' => 'redirects', 'cols' => array_filter( array( 'to' => 'به این آدرس می‌رود', 'code' => 'کد', 'why' => 'bad_target' === $k ? 'مشکل' : '', 'suggest' => 'to_home' === $k ? 'مقصد پیشنهادی' : '' ) ), 'items' => array_slice( $items, 0, 100 ) ),
 		);
 	}
 	return $out;
@@ -876,18 +876,18 @@ function sap_detect_hits_404( $ctx ) {
 	if ( ! $g ) {
 		return array();
 	}
-	$items = array_map( function ( $l ) {
-		return array( 'url' => $l['url'], 'page' => sap_short_url( $l['url'], 55 ), 'hits' => $l['hits'], 'impr' => $l['impr'], 'ref' => '' !== $l['ref'] ? sap_short_url( $l['ref'], 40 ) : '—' );
+	$items = array_map( function ( $l ) use ( $ctx ) {
+		return array( 'url' => $l['url'], 'page' => sap_short_url( $l['url'], 55 ), 'hits' => $l['hits'], 'impr' => $l['impr'], 'ref' => $l['ref'], 'suggest' => sap_similar_page( $ctx['project'], $l['url'] ) );
 	}, $g['items'] );
 	return array( array(
 		'key'      => 'hits_404',
 		'context'  => 'technical',
-		'title'    => sprintf( 'ریدایرکت ۳۰۱ برای %s آدرس 404 که هنوز بازدید می‌گیرد', sap_num( count( $items ) ) ),
+		'title'    => sprintf( '%s آدرس حذف‌شده هنوز بازدید می‌گیرد', sap_num( count( $items ) ) ),
 		'detail'   => $g['why'],
 		'url'      => $items[0]['url'],
 		'severity' => 50,
 		'effort'   => min( 3, max( 0.25, 0.08 * count( $items ) ) ),
-		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'page' => 'آدرس', 'hits' => 'بازدید 404', 'impr' => 'نمایش گوگل', 'ref' => 'ارجاع‌دهنده' ), 'items' => array_slice( $items, 0, 40 ) ),
+		'evidence' => array( 'section' => 'redirects', 'cols' => array( 'hits' => 'تعداد بازدید', 'impr' => 'نمایش گوگل', 'ref' => 'از این صفحه آمده‌اند', 'suggest' => 'مقصد پیشنهادی' ), 'items' => array_slice( $items, 0, 100 ) ),
 	) );
 }
 

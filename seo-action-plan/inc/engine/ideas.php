@@ -96,16 +96,15 @@ function sap_ideas_input( $project, $count, $source = 'all' ) {
 
 	// Keywords from the rules: unowned, cluster keywords without a page, competitor gaps.
 	$signals = array();
-	foreach ( sap_findings_active( $pid, 300 ) as $f ) {
-		if ( in_array( $f['detector'], array( 'kw_unowned', 'cl_no_page', 'gap', 'cal_todo' ), true ) ) {
-			$kws = array( $f['keyword'] );
-			foreach ( array_slice( (array) ( $f['evidence']['items'] ?? array() ), 0, 6 ) as $it ) {
-				if ( is_array( $it ) && ! empty( $it['kw'] ) ) {
-					$kws[] = $it['kw'];
-				}
+	$labels  = array( 'kw_unowned' => 'کلمه بدون صفحه', 'cl_no_page' => 'کلمه کلاستر بدون صفحه', 'gap' => 'شکاف با رقبا' );
+	foreach ( sap_signals( $ctx, array_keys( $labels ) ) as $f ) {
+		$kws = array( $f['keyword'] ?? '' );
+		foreach ( array_slice( (array) ( $f['evidence']['items'] ?? array() ), 0, 6 ) as $it ) {
+			if ( is_array( $it ) && ! empty( $it['kw'] ) ) {
+				$kws[] = $it['kw'];
 			}
-			$signals[] = array( 'rule' => sap_detectors()[ $f['detector'] ][0] ?? $f['detector'], 'keywords' => array_values( array_unique( array_filter( $kws ) ) ) );
 		}
+		$signals[] = array( 'rule' => $labels[ $f['detector'] ], 'keywords' => array_values( array_unique( array_filter( $kws ) ) ) );
 	}
 	// Vetted candidates (strict rules, see ideas-pool.php): the only keywords ideas may use.
 	$pool  = sap_ideas_pool( $project );
@@ -176,7 +175,7 @@ function sap_ideas_generate( $project, $count = 10, $period = '', $source = 'all
 	if ( ! $input['candidates'] ) {
 		return new WP_Error( 'sap_ideas_pool', 'competitors' === $source
 			? 'از گپ رقبا کلمه‌ای پیدا نشد که هنوز هدف‌گیری نشده باشد و سایت در آن رتبه ۱ تا ۵ نداشته باشد. اول «مقایسه با رقبا» را اجرا کنید یا رقیب دیگری اضافه کنید.'
-			: sprintf( 'کلمه تازه‌ای برای مقاله جدید پیدا نشد: %s کلمه را سایت از قبل در جایگاه ۱ تا ۵ دارد، %s کلمه در نقشه کلمات/تقویم هدف‌گیری شده و %s کلمه نیت خرید دارد (فرصت صفحه دسته/محصول در پیشنهادها).', sap_num( $pool['excluded']['ranking'] ), sap_num( $pool['excluded']['covered'] ), sap_num( count( $pool['landing'] ) ) ) );
+			: sprintf( 'کلمه تازه‌ای برای مقاله جدید پیدا نشد: %s کلمه را سایت از قبل در جایگاه ۱ تا ۵ دارد، %s کلمه در نقشه محتوایی/تقویم هدف‌گیری شده و %s کلمه نیت خرید دارد (برای صفحه دسته یا محصول مناسب‌تر است).', sap_num( $pool['excluded']['ranking'] ), sap_num( $pool['excluded']['covered'] ), sap_num( count( $pool['landing'] ) ) ) );
 	}
 	$allowed = array();
 	foreach ( $input['candidates'] as $c ) {
@@ -209,7 +208,7 @@ function sap_ideas_generate( $project, $count = 10, $period = '', $source = 'all
 		'- کلمه اصلی را به شکلی که کاربر جستجو می‌کند بنویس (نه عنوان)، و کلمات فرعی را از نسخه‌های جستجوی همان موضوع انتخاب کن.',
 		'- لینک‌ها فقط از آدرس‌های money_pages (یا مقالات موجود اگر آدرسشان آمده) باشند؛ ترجیحاً صفحاتی که با موضوع مقاله مرتبط‌اند و انکرها متنوع و طبیعی.',
 		'- ایده‌های مرتبط با Focusها و صفحات پولساز اولویت بالاتر دارند. ایده عمومی و بی‌ربط به کسب‌وکار نده.',
-		'- مهم‌ترین قاعده: کلمه اصلی هر ایده باید دقیقاً از candidates باشد (کاندیداهایی که سیستم بررسی کرده: در نقشه کلمات/تقویم هدف‌گیری نشده‌اند، سایت در آن‌ها رتبه ۱ تا ۵ ندارد و نیتشان اطلاعاتی/مقایسه‌ای است). کلمه اصلی خارج از candidates نساز. کلمات فرعی را از secondary همان کاندیدا و نسخه‌های جستجوی همان موضوع انتخاب کن.',
+		'- مهم‌ترین قاعده: کلمه اصلی هر ایده باید دقیقاً از candidates باشد (کاندیداهایی که سیستم بررسی کرده: در نقشه محتوایی/تقویم هدف‌گیری نشده‌اند، سایت در آن‌ها رتبه ۱ تا ۵ ندارد و نیتشان اطلاعاتی/مقایسه‌ای است). کلمه اصلی خارج از candidates نساز. کلمات فرعی را از secondary همان کاندیدا و نسخه‌های جستجوی همان موضوع انتخاب کن.',
 		'- نیت هر کلمه را جدی بگیر: کلمه با نیت خرید جای مقاله نیست. evidence هر ایده را از evidence کاندیدا بنویس.',
 	) );
 	$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'analysis', 'max_tokens' => 1000 + 650 * $count, 'effort' => 'low' ) );

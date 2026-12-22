@@ -47,33 +47,43 @@ $log = (array) ( $project['options']['sync_log'] ?? array() );
 
 <?php if ( sap_project_is_seo( $project ) ) : ?>
 <section class="sap-panel sap-sync" data-sap-sync-panel hidden>
-	<h2><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>تحلیل کامل پروژه</h2>
-	<div class="sap-prereq">
-		<p class="sap-label">پیش‌نیازها (به ترتیب): اول داده‌های پایه، بعد تحلیل‌ها روی همین داده‌ها</p>
-		<ul>
-			<?php foreach ( sap_analysis_prereqs( $project ) as $pr ) : ?>
-				<li class="<?php echo $pr['ok'] ? ( $pr['warn'] ? 'is-warn' : 'is-ok' ) : 'is-miss'; ?>">
-					<span class="sap-prereq-dot"><?php echo $pr['ok'] ? ( $pr['warn'] ? '!' : '✓' ) : '○'; ?></span>
-					<div><b><?php echo esc_html( $pr['label'] ); ?></b><small><?php echo esc_html( $pr['note'] ); ?></small></div>
-					<?php if ( $pr['link'] && ( ! $pr['ok'] || $pr['warn'] ) ) : ?><a class="sap-btn is-ghost is-small" href="<?php echo esc_url( $pr['link'] ); ?>"><?php echo 'crawl' === $pr['key'] ? 'اجرای خزش' : 'اتصال'; ?></a><?php endif; ?>
-				</li>
-			<?php endforeach; ?>
-		</ul>
-		<p class="sap-small sap-muted">۳) سپس سرچ کنسول، سئو سیگنال و تحلیل‌ها؛ هر یافته قبل از ثبت با وضعیت واقعی صفحه در خزش چک می‌شود (مثلاً صفحه‌ای که در URL Inspection ایندکس نیست ولی در خزش ریدایرکت یا noindex است، مشکل ایندکس حساب نمی‌شود).</p>
-	</div>
-	<label class="sap-check sap-sync-ask"><input type="checkbox" data-sap-sync-ask checked> قبل از هر بخش سئو سیگنال از من بپرس (با نمایش مصرف سهمیه)</label>
-	<ol class="sap-steps">
-		<?php foreach ( sap_sync_steps() as $id => $label ) : ?>
-			<li data-step="<?php echo esc_attr( $id ); ?>"<?php echo in_array( $id, sap_ss_ask_steps(), true ) ? ' data-ask="1"' : ''; ?>>
-				<span class="sap-step-dot"></span>
-				<b><?php echo esc_html( $label ); ?></b>
-				<small data-msg><?php echo isset( $log[ $id ] ) ? esc_html( 'آخرین اجرا: ' . $log[ $id ]['msg'] ) : ''; ?></small>
+	<header class="sap-sync-head">
+		<div>
+			<h2>تحلیل کامل</h2>
+			<p data-sap-sync-now>هر مرحله روی نتیجه مرحله قبل ساخته می‌شود.</p>
+		</div>
+		<b data-sap-sync-pct aria-live="polite"></b>
+	</header>
+	<div class="sap-sync-track" aria-hidden="true"><i data-sap-sync-bar></i></div>
+
+	<ul class="sap-prereq">
+		<?php foreach ( sap_analysis_prereqs( $project ) as $pr ) : ?>
+			<li class="<?php echo $pr['ok'] ? ( $pr['warn'] ? 'is-warn' : 'is-ok' ) : 'is-miss'; ?>">
+				<b><?php echo esc_html( $pr['label'] ); ?></b><small><?php echo esc_html( $pr['note'] ); ?></small>
+				<?php if ( $pr['link'] && ( ! $pr['ok'] || $pr['warn'] ) ) : ?><a href="<?php echo esc_url( $pr['link'] ); ?>"><?php echo esc_html( array( 'crawl' => 'اجرای خزش', 'keymap' => 'باز کردن نقشه' )[ $pr['key'] ] ?? 'اتصال' ); ?></a><?php endif; ?>
 			</li>
 		<?php endforeach; ?>
-	</ol>
+	</ul>
+	<label class="sap-check sap-sync-ask"><input type="checkbox" data-sap-sync-ask checked> قبل از مصرف سهمیه سئو سیگنال از من بپرس</label>
+
+	<?php foreach ( sap_sync_phases() as $phase ) : ?>
+		<details class="sap-phase" data-sap-phase>
+			<summary><span class="sap-phase-dot" aria-hidden="true"></span><b><?php echo esc_html( $phase[0] ); ?></b><small><?php echo esc_html( $phase[1] ); ?></small><em data-sap-phase-n><?php echo esc_html( sap_num( count( $phase[2] ) ) ); ?> مرحله</em></summary>
+			<ol>
+				<?php foreach ( $phase[2] as $id => $label ) : ?>
+					<?php $l = $log[ $id ] ?? null; ?>
+					<li data-step="<?php echo esc_attr( $id ); ?>"<?php echo in_array( $id, sap_ss_ask_steps(), true ) ? ' data-ask="1"' : ''; ?>>
+						<span class="sap-step-dot"></span><b><?php echo esc_html( $label ); ?></b><small data-msg><?php echo $l ? esc_html( sap_jdate( $l['at'], 'short' ) . ': ' . $l['msg'] ) : ''; ?></small>
+					</li>
+				<?php endforeach; ?>
+			</ol>
+		</details>
+	<?php endforeach; ?>
+
 	<div class="sap-sync-foot" data-sap-sync-done hidden>
-		<a class="sap-btn is-primary" href="<?php echo esc_url( sap_project_url( $project['id'] ) ); ?>">مشاهده نتیجه تحلیل</a>
-		<a class="sap-btn" href="<?php echo esc_url( sap_project_url( $project['id'], $tab ) ); ?>">بارگذاری دوباره صفحه</a>
+		<a class="sap-btn is-primary" href="<?php echo esc_url( sap_project_url( $project['id'], 'updates' ) ); ?>">دیدن استراتژی آپدیت</a>
+		<a class="sap-btn is-soft" href="<?php echo esc_url( sap_project_url( $project['id'], 'technical' ) ); ?>">مشکلات فنی</a>
+		<a class="sap-btn is-soft" href="<?php echo esc_url( sap_project_url( $project['id'] ) ); ?>">برنامه ماه</a>
 	</div>
 </section>
 
@@ -96,14 +106,14 @@ $all_tabs  = sap_project_tabs_all();
 			continue;
 		}
 		?>
-		<?php $pending = isset( sap_pillars()[ $g ] ) ? count( sap_proposals( $project['id'], $g, array( 'limit' => 500 ) ) ) : 0; ?>
+		<?php $pending = in_array( $g, array( 'technical', 'offpage' ), true ) ? count( sap_proposals( $project['id'], $g, array( 'limit' => 500 ) ) ) : 0; ?>
 		<?php
 		if ( 'home' === $g ) {
 			$ac      = sap_alert_counts( $project['id'] );
 			$pending = $ac['critical'] + $ac['warning'];
 		}
 		?>
-		<a class="<?php echo $g === $cur_group ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $project['id'], $g === $cur_group ? $tab : $subs[0] ) ); ?>"><?php echo sap_icon( $def[1], 16 ); // phpcs:ignore ?><?php echo esc_html( $def[0] ); ?><?php echo $pending ? '<em class="sap-tab-count" title="پیشنهاد در انتظار تأیید">' . esc_html( sap_num( $pending ) ) . '</em>' : ''; // phpcs:ignore ?></a>
+		<a class="<?php echo $g === $cur_group ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $project['id'], $g === $cur_group ? $tab : $subs[0] ) ); ?>"><?php echo sap_icon( $def[1], 16 ); // phpcs:ignore ?><?php echo esc_html( $def[0] ); ?><?php echo $pending ? '<em class="sap-tab-count" title="' . ( 'home' === $g ? 'هشدار باز' : 'مورد باز' ) . '">' . esc_html( sap_num( $pending ) ) . '</em>' : ''; // phpcs:ignore ?></a>
 	<?php endforeach; ?>
 	<a class="sap-tab-gear <?php echo 'settings' === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( sap_project_url( $project['id'], 'settings' ) ); ?>" title="تنظیمات پروژه"><?php echo sap_icon( 'settings', 16 ); // phpcs:ignore ?><span>تنظیمات</span></a>
 </nav>

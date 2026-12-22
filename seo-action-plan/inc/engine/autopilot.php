@@ -148,7 +148,7 @@ function sap_autopilot_run( $project ) {
 				if ( $l['done'] || $n >= 4 || microtime( true ) - $t0 > 150 || isset( $queued[ 'link|' . sap_norm_url( $l['source'] ) ] ) ) {
 					continue;
 				}
-				$plan = sap_link_insert_plan( $project, $l['source'], $l['target'], $l['anchor'], $l['finding_id'], false );
+				$plan = sap_link_insert_plan( $project, $l['source'], $l['target'], $l['anchor'], false );
 				if ( is_wp_error( $plan ) ) {
 					continue;
 				}

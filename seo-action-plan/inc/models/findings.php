@@ -1,10 +1,10 @@
 <?php
 /**
- * Findings: issues and opportunities discovered by the detectors.
+ * Findings: technical problems and off-page proposals. Content work is not kept
+ * here: it comes from the update strategy and the content calendar.
  *
  * Each finding has a stable fingerprint, so re-running the analysis updates it
  * instead of duplicating it. Findings no longer detected are marked resolved.
- * In GTD terms the open findings are the project's inbox.
  *
  * @package SeoActionPlan
  */
@@ -62,6 +62,14 @@ function sap_finding_hydrate( $row ) {
 }
 
 /**
+ * Is this a finding worth a row? Technical (any section of the technical
+ * checklist) and off-page only.
+ */
+function sap_finding_kept( $f ) {
+	return in_array( $f['context'], array( 'technical', 'offpage' ), true ) || '' !== sap_tech_section_of( $f );
+}
+
+/**
  * Save the findings of one analysis run.
  *
  * @param int   $project_id Project.
@@ -77,7 +85,7 @@ function sap_findings_sync( $project_id, $findings, $detectors ) {
 	$stats = array( 'new' => 0, 'updated' => 0, 'resolved' => 0 );
 	$user_done = function_exists( 'sap_user_resolved' ) ? sap_user_resolved( $project_id ) : array();
 	$taken     = array();
-	foreach ( $findings as $f ) {
+	foreach ( array_filter( $findings, 'sap_finding_kept' ) as $f ) {
 		$f  = apply_filters( 'sap_finding_pre_sync', $f, $project_id );
 		$fp = substr( hash( 'sha256', $f['detector'] . '|' . $f['key'] ), 0, 40 );
 		if ( isset( $seen[ $fp ] ) ) {
@@ -259,19 +267,23 @@ function sap_finding_notes( $finding ) {
 	if ( '' !== trim( (string) ( $finding['evidence']['deliverable'] ?? '' ) ) ) {
 		$lines[] = "\nاجرا:\n" . trim( (string) $finding['evidence']['deliverable'] );
 	}
-	$cols  = (array) ( $finding['evidence']['cols'] ?? array() );
-	foreach ( (array) ( $finding['evidence']['items'] ?? array() ) as $it ) {
-		if ( ! is_array( $it ) ) {
-			$lines[] = '• ' . $it;
-			continue;
+	$project = sap_project( $finding['project_id'] );
+	$cols    = (array) ( $finding['evidence']['cols'] ?? array() );
+	foreach ( array_slice( (array) ( $finding['evidence']['items'] ?? array() ), 0, 40 ) as $it ) {
+		$it = is_array( $it ) ? $it : array( 'text' => $it );
+		$lines[] = '';
+		if ( ! empty( $it['url'] ) ) {
+			$w       = sap_page_where( $project, $it['url'] );
+			$lines[] = '■ ' . $w['title'] . ( '' !== $w['menu'] ? ' (' . $w['menu'] . ')' : '' );
+			$lines[] = $w['url'];
+		} elseif ( isset( $it['text'] ) ) {
+			$lines[] = '■ ' . $it['text'];
 		}
-		$parts = array();
 		foreach ( $cols as $k => $label ) {
-			if ( isset( $it[ $k ] ) && '' !== (string) $it[ $k ] ) {
-				$parts[] = ( $parts ? $label . ': ' : '' ) . $it[ $k ];
+			if ( 'page' !== $k && isset( $it[ $k ] ) && '' !== (string) $it[ $k ] ) {
+				$lines[] = $label . ': ' . $it[ $k ];
 			}
 		}
-		$lines[] = '• ' . implode( ' · ', $parts );
 	}
 	return trim( implode( "\n", $lines ) );
 }

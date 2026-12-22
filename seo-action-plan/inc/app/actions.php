@@ -105,7 +105,7 @@ add_action( 'admin_post_sap_save_settings', function () {
 	}
 	$changes['tg_chat']              = sanitize_text_field( (string) sap_post( 'tg_chat' ) );
 	$changes['bale_chat']            = sanitize_text_field( (string) sap_post( 'bale_chat' ) );
-	foreach ( array( 'critical', 'warning', 'info' ) as $sv ) {
+	foreach ( array( 'critical', 'warning' ) as $sv ) {
 		$changes[ 'alert_' . $sv ] = implode( ',', array_intersect( array_map( 'sanitize_key', (array) sap_post( 'alert_' . $sv, array() ) ), array_keys( sap_notify_channels() ) ) );
 	}
 	if ( null !== sap_post( 'alert_hour', null ) ) {
@@ -391,7 +391,7 @@ add_action( 'admin_post_sap_quick_focus', function () {
 		'status'       => 'active',
 	) );
 	sap_focus_after_save( $pid, $fid );
-	sap_back( sap_return_url( sap_project_url( $pid ) ), sprintf( 'Focus «%s» اضافه شد. با «تحلیل کامل» یافته‌ها و اکشن پلن در راستای آن چیده می‌شوند.', $name ) );
+	sap_back( sap_return_url( sap_project_url( $pid ) ), sprintf( 'Focus «%s» اضافه شد. با «تحلیل کامل» تحلیل و اکشن پلن در راستای آن چیده می‌شوند.', $name ) );
 } );
 
 add_action( 'admin_post_sap_focus_skip', function () {
@@ -460,7 +460,7 @@ add_action( 'admin_post_sap_findings', function () {
 		'reopen'  => 'دوباره باز شد',
 		'resolve' => 'به‌عنوان حل‌شده ثبت شد',
 	);
-	sap_back( sap_return_url( sap_project_url( $pid, 'findings' ) ), sprintf( '%s مورد %s.', sap_num( $n ), $labels[ $do ] ?? 'بروز شد' ), $n > 0 );
+	sap_back( sap_return_url( sap_project_url( $pid, 'technical' ) ), sprintf( '%s مورد %s.', sap_num( $n ), $labels[ $do ] ?? 'بروز شد' ), $n > 0 );
 } );
 
 /* ---- Plan & tasks ------------------------------------------------------ */
@@ -476,14 +476,14 @@ add_action( 'admin_post_sap_plan_generate', function () {
 		$parts[] = sap_num( $res['ai'] ) . ' کار هوشمند';
 	}
 	if ( $res['added'] ) {
-		$parts[] = sap_num( $res['added'] ) . ' اقدام از یافته‌ها';
+		$parts[] = sap_num( $res['added'] ) . ' کار از مشکلات فنی';
 	}
 	if ( $res['recurring'] ) {
 		$parts[] = sap_num( $res['recurring'] ) . ' کار دوره‌ای';
 	}
 	sap_back( sap_project_url( $pid, 'plan', array( 'period' => $period ) ), $parts
 		? sprintf( 'اکشن پلن %s آماده شد: %s — %s از %s ساعت ظرفیت.', sap_period_label( $period ), implode( '، ', $parts ), sap_num( $res['hours'], 1 ), sap_num( $res['capacity'] ) )
-		: 'کار جدیدی اضافه نشد؛ ظرفیت ماه پر است یا یافته/پیشنهاد جدیدی نیست.', (bool) $parts );
+		: 'کار جدیدی اضافه نشد؛ ظرفیت ماه پر است یا کار تازه‌ای نیست.', (bool) $parts );
 } );
 
 add_action( 'admin_post_sap_plan_carry', function () {
@@ -553,7 +553,7 @@ add_action( 'admin_post_sap_task_delete', function () {
 	if ( $task ) {
 		sap_task_delete( $task['id'] );
 	}
-	sap_back( sap_return_url( sap_project_url( $task ? $task['project_id'] : 0, 'plan' ) ), 'کار حذف شد (یافته مرتبط به صندوق ورودی برگشت).' );
+	sap_back( sap_return_url( sap_project_url( $task ? $task['project_id'] : 0, 'plan' ) ), 'کار حذف شد.' );
 } );
 
 /* ---- Activity log ------------------------------------------------------ */
@@ -654,7 +654,7 @@ add_action( 'admin_post_sap_ai_focus_apply', function () {
 	}
 	$data['started_on'] = current_time( 'Y-m-d' );
 	sap_focus_after_save( $pid, sap_focus_save( $pid, $data + (array) ( $rec['def'] ?? array() ) ) );
-	sap_back( $back, sprintf( 'Focus «%s» با هدف و شاخص پیشنهادی ساخته شد. برای اعمال روی یافته‌ها، تحلیل را دوباره اجرا کنید.', $rec['name'] ) );
+	sap_back( $back, sprintf( 'Focus «%s» با هدف و شاخص پیشنهادی ساخته شد. برای اعمال روی برنامه، تحلیل را دوباره اجرا کنید.', $rec['name'] ) );
 } );
 
 /**

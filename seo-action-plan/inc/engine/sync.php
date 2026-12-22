@@ -12,41 +12,65 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * The full analysis in six phases, each building on the one before: what the
+ * site is, what Google sees, which keyword belongs to which page, what is
+ * broken, which pages to update, and what to do this month.
+ *
+ * @return array phase => [label, what comes out of it, [step => label]]
+ */
+function sap_sync_phases() {
+	return array(
+		'site'   => array( 'شناخت سایت', 'فهرست صفحه‌ها، ریدایرکت‌ها و تغییرات از وردپرس', array(
+			'site_log'       => 'تغییرات اخیر سایت',
+			'site_inventory' => 'فهرست برگه‌ها، نوشته‌ها، محصولات و دسته‌ها',
+			'redirects'      => 'ریدایرکت‌ها و آدرس‌های ۴۰۴',
+			'robots'         => 'فایل robots.txt',
+		) ),
+		'data'   => array( 'داده گوگل و بازار', 'جستجوها، رتبه‌ها و رقبا', array(
+			'gsc_qp'       => 'سرچ کنسول: جستجوها و صفحات',
+			'gsc_pages'    => 'سرچ کنسول: مقایسه با دوره قبل',
+			'gsc_sitemaps' => 'سرچ کنسول: سایت‌مپ‌ها',
+			'sheets'       => 'گوگل شیت: تقویم و کلاستر کلمات',
+			'ss_volumes'   => 'سئو سیگنال: حجم جستجو',
+			'ss_rank'      => 'سئو سیگنال: ردیاب رتبه',
+			'ranks'        => 'ثبت رتبه امروز کلمات و رقبا',
+			'radar'        => 'حرکت‌های تازه رقبا',
+			'ss_compare'   => 'سئو سیگنال: مقایسه با رقبا',
+			'ss_questions' => 'سئو سیگنال: سوال‌های کاربران',
+		) ),
+		'map'    => array( 'نقشه محتوایی', 'هر کلمه مال کدام صفحه است؛ پایه همه تحلیل‌های بعدی', array(
+			'pages'     => 'خواندن متن صفحات مهم',
+			'keymap'    => 'کلمه هدف صفحات از شیت و سرچ کنسول',
+			'ai_keymap' => 'تشخیص هوشمند کلمه صفحات باقی‌مانده',
+		) ),
+		'tech'   => array( 'سلامت فنی', 'مشکلات واقعی با جای دقیق هر صفحه', array(
+			'sitemap_check' => 'بررسی فایل‌های سایت‌مپ',
+			'gsc_inspect'   => 'وضعیت ایندکس صفحات مهم',
+			'cwv'           => 'سرعت صفحات (Core Web Vitals)',
+			'analyze'       => 'پیدا کردن مشکلات فنی',
+			'ai_triage'     => 'کنار گذاشتن هشدارهای نادرست',
+			'ai_technical'  => 'راه‌حل قدم‌به‌قدم مشکلات',
+			'alerts'        => 'بررسی موارد اورژانسی سایت',
+		) ),
+		'update' => array( 'استراتژی آپدیت', 'کدام صفحه نقشه محتوایی، با چه کاری، چند کلیک می‌آورد', array(
+			'ai_cannibal' => 'رقابت صفحات خودی',
+			'updates'     => 'استراتژی و برنامه هر صفحه',
+			'ai_links'    => 'لینک‌های داخلی به صفحات انتخاب‌شده',
+		) ),
+		'plan'   => array( 'برنامه ماه', 'ایده‌های تازه و کارهای پیشنهادی', array(
+			'ai_ideas'  => 'ایده‌های محتوای جدید',
+			'impact'    => 'اثر کارهای انجام‌شده',
+			'ai_plan'   => 'جمع‌بندی و اکشن پلن',
+			'writeback' => 'نوشتن نتیجه در گوگل شیت',
+		) ),
+	);
+}
+
+/**
  * Steps in order: id => label.
  */
 function sap_sync_steps() {
-	return array(
-		'site_log'     => 'سایت کارفرما: لاگ تغییرات (افزونه رابط)',
-		'site_inventory' => 'سایت کارفرما: فهرست کامل محتوا (نوشته، برگه، محصول، دسته، برچسب، برند)',
-		'redirects'    => 'سایت کارفرما: فهرست ریدایرکت‌ها و مانیتور 404 (رنک‌مث / Redirection)',
-		'gsc_qp'       => 'سرچ کنسول: کوئری‌ها و صفحات',
-		'gsc_pages'    => 'سرچ کنسول: مقایسه صفحات با ۲۸ روز قبل',
-		'gsc_sitemaps' => 'سرچ کنسول: سایت‌مپ‌ها',
-		'sheets'       => 'گوگل شیت: تقویم محتوا و کلاسترینگ',
-		'ss_volumes'   => 'سئو سیگنال: حجم جستجوی کلمات',
-		'ss_rank'      => 'سئو سیگنال: ردیاب رتبه',
-		'ranks'        => 'ردیابی رتبه: ذخیره روزانه رتبه کلمات (سئو سیگنال + سرچ کنسول) و رقبا',
-		'radar'        => 'رادار رقبا: جلو زدن رقبا، صفحات تازه و تغییر صفحات رتبه‌دار',
-		'ss_compare'   => 'سئو سیگنال: مقایسه با رقبا',
-		'ss_questions' => 'سئو سیگنال: سوالات کاربران',
-		'pages'        => 'خواندن محتوای صفحات کلیدی',
-		'cwv'          => 'Core Web Vitals (PageSpeed)',
-		'keymap'       => 'نقشه کلمات: کلمه اصلی هر صفحه (شیت و سرچ کنسول)',
-		'robots'       => 'تکنیکال: فایل robots.txt',
-		'sitemap_check' => 'تکنیکال: بررسی فایل‌های سایت‌مپ',
-		'gsc_inspect'  => 'تکنیکال: وضعیت ایندکس صفحات مهم (URL Inspection)',
-		'impact'       => 'ارزیابی اثر اقدامات انجام‌شده (قبل / بعد در سرچ کنسول)',
-		'ai_keymap'    => 'هوش مصنوعی ۱/۶: تشخیص کلمه اصلی صفحات',
-		'analyze'      => 'قوانین تحلیل: کشف ایرادها و فرصت‌ها',
-		'alerts'       => 'هشدارها: بررسی افت ترافیک، ایندکس، خطاها، robots، سایت‌مپ، رتبه و سرعت',
-		'ai_triage'    => 'هوش مصنوعی: بازبینی مشکلات تکنیکال (واقعی / جزئی / غیرمشکل)',
-		'ai_cannibal'  => 'هوش مصنوعی ۲/۶: کنیبالیزیشن هوشمند',
-		'ai_links'     => 'هوش مصنوعی ۳/۶: لینک‌سازی داخلی',
-		'ai_technical' => 'هوش مصنوعی ۴/۶: تکنیکال، سایت‌مپ، اسکیما و سرعت',
-		'ai_ideas'     => 'هوش مصنوعی ۵/۶: ایده‌ها و کلمات کلیدی محتوای جدید',
-		'ai_plan'      => 'هوش مصنوعی ۶/۶: جمع‌بندی و اکشن پلن',
-		'writeback'    => 'نوشتن ستون‌های خودکار در گوگل شیت',
-	);
+	return array_merge( ...array_values( array_column( sap_sync_phases(), 2 ) ) );
 }
 
 /**
@@ -166,7 +190,7 @@ function sap_analysis_prereqs( $project ) {
 	$conn = sap_site_connected( $project );
 	$out[] = array(
 		'key'   => 'inventory',
-		'label' => '۱) فهرست محتوای وردپرس (برگه، نوشته، محصول، دسته، برچسب)',
+		'label' => 'فهرست محتوای وردپرس',
 		'ok'    => (bool) $inv,
 		'warn'  => $inv && $age( $inv ) > 14,
 		'note'  => $inv ? sprintf( '%s مورد · %s', sap_num( (int) ( $inv['meta']['count'] ?? 0 ) ), sap_jdate( $inv['fetched_at'], 'short' ) ) : ( $conn ? 'در همین تحلیل دریافت می‌شود' : 'افزونه رابط وصل نیست؛ نوع صفحات از روی آدرس حدس زده می‌شود' ),
@@ -174,11 +198,31 @@ function sap_analysis_prereqs( $project ) {
 	);
 	$out[] = array(
 		'key'   => 'crawl',
-		'label' => '۲) خزش Screaming Frog (وضعیت واقعی صفحات، ریدایرکت‌ها، لینک‌های داخل متن)',
+		'label' => 'خزش Screaming Frog',
 		'ok'    => (bool) $cr,
 		'warn'  => $cr && ( $age( $cr ) > 30 || ( $inv && strtotime( $cr['fetched_at'] ) < strtotime( $inv['fetched_at'] ) - 30 * DAY_IN_SECONDS ) || ! $ln ),
-		'note'  => $cr ? sprintf( '%s آدرس · %s%s', sap_num( (int) ( $cr['meta']['urls'] ?? 0 ) ), sap_jdate( $cr['fetched_at'], 'short' ), $ln ? '' : ' · بدون خروجی لینک‌ها (ایجنت جدید را اجرا کنید)' ) . ( $cr && $age( $cr ) > 30 ? ' · قدیمی است' : '' ) : 'هنوز خزشی نرسیده؛ بدون آن صفحات ریدایرکت‌شده و حذف‌شده‌ای که در سرچ کنسول مانده‌اند ممکن است در تحلیل بیایند',
+		'note'  => $cr ? sprintf( '%s آدرس · %s%s', sap_num( (int) ( $cr['meta']['urls'] ?? 0 ) ), sap_jdate( $cr['fetched_at'], 'short' ), $ln ? '' : ' · بدون خروجی لینک‌ها (ایجنت جدید را اجرا کنید)' ) . ( $cr && $age( $cr ) > 30 ? ' · قدیمی است' : '' ) : 'هنوز خزشی نرسیده؛ لینک شکسته، تایتل و ریدایرکت بدون آن بررسی نمی‌شود',
 		'link'  => sap_project_url( $pid, 'technical', array( 'sec' => 'crawl' ) ) . '#sf-wizard',
+	);
+	$gsc   = '' !== (string) $project['gsc_property'] && sap_google_connected();
+	$out[] = array(
+		'key'   => 'gsc',
+		'label' => 'سرچ کنسول',
+		'ok'    => $gsc,
+		'warn'  => false,
+		'note'  => $gsc ? 'وصل است' : 'وصل نیست؛ استراتژی آپدیت و ایده‌ها به آن نیاز دارند',
+		'link'  => sap_project_url( $pid, 'settings' ),
+	);
+	$kw    = count( array_filter( sap_keymap( $pid ), function ( $m ) {
+		return '' !== (string) $m['primary_kw'];
+	} ) );
+	$out[] = array(
+		'key'   => 'keymap',
+		'label' => 'نقشه محتوایی',
+		'ok'    => $kw > 0,
+		'warn'  => $kw > 0 && $kw < 10,
+		'note'  => $kw ? sprintf( '%s صفحه کلمه هدف دارد', sap_num( $kw ) ) : 'هنوز صفحه‌ای کلمه هدف ندارد؛ در همین تحلیل پیشنهاد می‌شود',
+		'link'  => sap_project_url( $pid, 'keywords' ),
 	);
 	return $out;
 }
@@ -393,7 +437,7 @@ function sap_step_ss_volumes( $project, $force = false ) {
 	}
 	$keywords = sap_project_keywords( $project ) ?: sap_ss_track_suggestions( $project, 1000 ); // No sheet / focus keywords yet: the keyword map's.
 	if ( ! $keywords ) {
-		return sap_skip( 'هنوز کلمه‌ای در شیت‌ها، Focusها یا نقشه کلمات نیست؛ اول مرحله «نقشه کلمات» باید اجرا شود.' );
+		return sap_skip( 'هنوز کلمه‌ای در شیت‌ها، Focusها یا نقشه محتوایی نیست؛ اول مرحله «نقشه محتوایی» باید اجرا شود.' );
 	}
 	$hash = md5( implode( '|', $keywords ) );
 	$old  = sap_dataset( $project['id'], 'ss_volumes' );
@@ -542,7 +586,18 @@ function sap_step_analyze( $project ) {
 		'skipped' => $run['skipped'],
 		'stats'   => $stats,
 	) );
-	return array( 'msg' => sprintf( '%s قانون اجرا شد · %s یافته جدید، %s بروزرسانی، %s برطرف‌شده.', sap_num( count( $run['ran'] ) ), sap_num( $stats['new'] ), sap_num( $stats['updated'] ), sap_num( $stats['resolved'] ) ) );
+	return array( 'msg' => sprintf( '%s بررسی فنی اجرا شد · %s مشکل تازه، %s بروزرسانی، %s برطرف‌شده.', sap_num( count( $run['ran'] ) ), sap_num( $stats['new'] ), sap_num( $stats['updated'] ), sap_num( $stats['resolved'] ) ) );
+}
+
+/**
+ * Update strategy: a play and a brief for every page of the keyword map.
+ */
+function sap_step_updates( $project ) {
+	if ( ! sap_dataset( $project['id'], 'gsc_qp' ) ) {
+		return sap_skip( 'داده سرچ کنسول هنوز نیست.' );
+	}
+	$r = sap_upd_refresh( $project );
+	return array( 'msg' => sprintf( '%s صفحه برای آپدیت، حدود %s کلیک بیشتر در ماه.', sap_num( array_sum( $r['counts'] ) ), sap_num( $r['gain'] ) ) . ( $r['notes'] ? ' (' . implode( '؛ ', $r['notes'] ) . ')' : '' ) );
 }
 
 /* ---- Page content & Core Web Vitals ------------------------------------ */
@@ -659,14 +714,14 @@ function sap_step_keymap( $project ) {
 	$rules = sap_keymap_enforce( $project );
 	$st['pages'] = count( sap_keymap( $project['id'], true ) );
 	if ( ! $st['pages'] ) {
-		return sap_skip( 'هنوز صفحه‌ای برای نقشه کلمات نیست (اول سرچ کنسول را همگام کنید).' );
+		return sap_skip( 'هنوز صفحه‌ای برای نقشه محتوایی نیست (اول سرچ کنسول را همگام کنید).' );
 	}
 	$map  = sap_keymap( $project['id'] );
 	$conf = count( array_filter( $map, function ( $m ) {
 		return $m['confirmed'] || in_array( $m['source'], array( 'manual', 'sheet' ), true );
 	} ) );
 	$fixed = $rules['owner'] + $rules['title'] + $rules['none'];
-	return array( 'msg' => sprintf( 'کلمه اصلی %s صفحه مشخص شد (%s از شیت یا تأیید شما، بقیه تشخیص خودکار)%s%s.', sap_num( $st['pages'] ), sap_num( $conf ), $inv ? '؛ ' . sap_num( $inv ) . ' صفحه از فهرست وردپرس اضافه شد' : '', $fixed ? '؛ قوانین نقشه کلمات ' . sap_num( $fixed ) . ' ردیف را اصلاح کرد (یک صاحب برای هر کلمه، نام محصول برای محصولات، صفحات بدون کلمه)' : '' ) );
+	return array( 'msg' => sprintf( 'کلمه اصلی %s صفحه مشخص شد (%s از شیت یا تأیید شما، بقیه تشخیص خودکار)%s%s.', sap_num( $st['pages'] ), sap_num( $conf ), $inv ? '؛ ' . sap_num( $inv ) . ' صفحه از فهرست وردپرس اضافه شد' : '', $fixed ? '؛ قوانین نقشه محتوایی ' . sap_num( $fixed ) . ' ردیف را اصلاح کرد (یک صاحب برای هر کلمه، نام محصول برای محصولات، صفحات بدون کلمه)' : '' ) );
 }
 function sap_step_ai_keymap( $project, $force = false ) {
 	return sap_ai_stage_step( $project, 'keymap', $force );
@@ -676,9 +731,6 @@ function sap_step_ai_focus( $project, $force = false ) {
 }
 function sap_step_ai_cannibal( $project, $force = false ) {
 	return sap_ai_stage_step( $project, 'cannibal', $force );
-}
-function sap_step_ai_content( $project, $force = false ) {
-	return sap_ai_stage_step( $project, 'content', $force );
 }
 function sap_step_ai_links( $project, $force = false ) {
 	return sap_ai_stage_step( $project, 'links', $force );
@@ -696,7 +748,7 @@ function sap_step_ai_ideas( $project, $force = false ) {
 	}
 	$res = sap_ideas_generate( $project, 8 );
 	if ( is_wp_error( $res ) ) {
-		return $res;
+		return 'sap_ideas_pool' === $res->get_error_code() ? sap_skip( $res->get_error_message() ) : $res; // Nothing new to write is not a failure.
 	}
 	$u = sap_ai_usage();
 	return array( 'msg' => sprintf( '%s ایده محتوای جدید (کلمه اصلی، فرعی، هدف و ساختار) در تب «ایده‌های محتوا»', sap_num( $res['added'] ) ) . sprintf( ' · هزینه حدود %s دلار.', sap_num( $u['last_cost'], 3 ) ) );
@@ -814,7 +866,7 @@ function sap_step_writeback( $project ) {
 	if ( sap_keymap( $project['id'] ) ) {
 		$res    = sap_keymap_write_sheet( $project );
 		$fail   = $fail || is_wp_error( $res );
-		$msgs[] = is_wp_error( $res ) ? 'نقشه کلمات: ' . $res->get_error_message() : $res;
+		$msgs[] = is_wp_error( $res ) ? 'نقشه محتوایی: ' . $res->get_error_message() : $res;
 	}
 	if ( sap_updates( $project['id'] ) ) {
 		$res    = sap_updates_write_sheet( $project );
@@ -846,4 +898,17 @@ add_action( 'sap_daily', function () {
 
 add_action( 'sap_sync_project', function ( $project_id ) {
 	sap_sync_all( (int) $project_id, false, true );
+} );
+
+/**
+ * After an upgrade that changes the analysis: rebuild it from the stored data
+ * (no AI, no SEO Signal quota).
+ */
+add_action( 'sap_reanalyze', function ( $project_id ) {
+	foreach ( array( 'analyze', 'updates' ) as $step ) {
+		$p = sap_project( $project_id );
+		if ( $p ) {
+			sap_sync_step( $p, $step );
+		}
+	}
 } );

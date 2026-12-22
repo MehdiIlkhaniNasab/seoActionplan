@@ -279,7 +279,7 @@ function sap_step_site_inventory( $project, $force = false ) {
 	foreach ( $counts as $t => $c ) {
 		$parts[] = sap_num( $c ) . ' ' . ( $types[ $t ] ?? $t );
 	}
-	return array( 'msg' => sprintf( 'فهرست کامل محتوای وردپرس دریافت شد: %s.%s', implode( '، ', $parts ), $fixed ? ' نوع ' . sap_num( $fixed ) . ' صفحه در نقشه کلمات اصلاح شد.' : '' ) );
+	return array( 'msg' => sprintf( 'فهرست کامل محتوای وردپرس دریافت شد: %s.%s', implode( '، ', $parts ), $fixed ? ' نوع ' . sap_num( $fixed ) . ' صفحه در نقشه محتوایی اصلاح شد.' : '' ) );
 }
 
 /**

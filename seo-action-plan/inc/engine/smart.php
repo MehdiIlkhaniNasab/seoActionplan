@@ -113,7 +113,7 @@ function sap_url_skip_reason( $project_id, $url, $title = '' ) {
 	}
 	$m = sap_keymap( $project_id )[ $k ] ?? null;
 	if ( $m && in_array( $m['status'], array( 'none', 'noindex', 'prune_410', 'prune_301' ), true ) ) {
-		return 'در نقشه کلمات «' . ( sap_keymap_statuses()[ $m['status'] ] ?? $m['status'] ) . '»';
+		return 'در نقشه محتوایی «' . ( sap_keymap_statuses()[ $m['status'] ] ?? $m['status'] ) . '»';
 	}
 	return sap_url_dead_reason( $project_id, $url );
 }
@@ -264,7 +264,7 @@ function sap_recent_work( $project_id, $days = 75 ) {
 	foreach ( (array) $rows as $r ) {
 		$add( $r->url, $r->category, 'تغییر روی سایت: ' . $r->title, $r->happened_at );
 	}
-	// Proposals you approved or dismissed (whatever the analysis that made them).
+	// Technical and off-page proposals you approved or dismissed.
 	foreach ( array_merge( sap_findings( $project_id, array( 'status' => 'planned', 'limit' => 2000 ) ), sap_findings( $project_id, array( 'status' => 'dismissed', 'limit' => 2000 ) ) ) as $f ) {
 		if ( '' !== (string) $f['url'] && (string) $f['last_seen'] >= $since ) {
 			$add( $f['url'], $f['context'], ( 'planned' === $f['status'] ? 'پیشنهاد تأییدشده: ' : 'پیشنهاد ردشده: ' ) . $f['title'], $f['last_seen'] );
@@ -473,7 +473,7 @@ function sap_link_target( $project_id, $url ) {
 	$m   = sap_keymap( $pid )[ $k ] ?? null;
 	if ( $m && in_array( $m['status'], array( 'prune_410', 'prune_301', 'noindex' ), true ) ) {
 		$to  = 'prune_301' === $m['status'] && '' !== (string) $m['redirect_to'] ? (string) $m['redirect_to'] : '';
-		$out = array( 'state' => $to ? 'moved' : 'gone', 'url' => $to, 'why' => 'در نقشه کلمات «' . ( sap_keymap_statuses()[ $m['status'] ] ?? $m['status'] ) . '»' );
+		$out = array( 'state' => $to ? 'moved' : 'gone', 'url' => $to, 'why' => 'در نقشه محتوایی «' . ( sap_keymap_statuses()[ $m['status'] ] ?? $m['status'] ) . '»' );
 	} elseif ( ! isset( sap_calendar_article_urls( $pid )[ $k ] ) ) { // A published article of the calendar is live, whatever an older crawl saw.
 		// Only what proves it (the crawl, a redirect, the redirect manager): a page simply
 		// missing from the last WordPress list is often just newer than that list.

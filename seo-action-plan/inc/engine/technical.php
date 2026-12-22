@@ -431,11 +431,11 @@ function sap_detect_robots( $ctx ) {
 	$r   = $ctx['robots'];
 	$out = array();
 	if ( 200 !== (int) $r['code'] ) {
-		$out[] = array( 'key' => 'missing', 'context' => 'technical', 'title' => 'فایل robots.txt وجود ندارد یا خطا می‌دهد', 'detail' => sprintf( 'آدرس %s کد %d برمی‌گرداند. یک robots.txt ساده بسازید (در رنک‌مث: General Settings › Edit robots.txt) با اجازه خزش کل سایت، بستن /wp-admin/ به‌جز admin-ajax.php و خط Sitemap به سایت‌مپ اصلی.', $r['url'], $r['code'] ), 'severity' => 45, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
+		$out[] = array( 'key' => 'missing', 'context' => 'technical', 'title' => 'فایل robots.txt وجود ندارد یا خطا می‌دهد', 'detail' => sprintf( "گوگل قبل از خزش سایت این فایل را می‌خواند؛ الان کد %d می‌دهد.\n۱. رنک‌مث › تنظیمات عمومی › ویرایش robots.txt را باز کنید.\n۲. این چهار خط را بگذارید: User-agent: * و Disallow: /wp-admin/ و Allow: /wp-admin/admin-ajax.php و Sitemap به آدرس سایت‌مپ.\n۳. ذخیره کنید و آدرس را در مرورگر باز کنید.", $r['code'] ), 'severity' => 45, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
 		return $out;
 	}
 	if ( ! empty( $r['block_all'] ) ) {
-		$out[] = array( 'key' => 'block_all', 'context' => 'technical', 'title' => 'robots.txt کل سایت را برای گوگل مسدود کرده است', 'detail' => 'قانون Disallow: / برای گوگل فعال است؛ فوراً حذف شود (معمولاً از حالت «جلوگیری از ایندکس» وردپرس یا محیط تست جا مانده).', 'severity' => 100, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
+		$out[] = array( 'key' => 'block_all', 'context' => 'technical', 'title' => 'robots.txt کل سایت را برای گوگل مسدود کرده است', 'detail' => "گوگل اجازه خواندن هیچ صفحه‌ای را ندارد. فوری است.\n۱. رنک‌مث › تنظیمات عمومی › ویرایش robots.txt را باز کنید.\n۲. خط Disallow: / را پاک و ذخیره کنید.\n۳. تنظیمات وردپرس › خواندن: تیک «از موتورهای جستجو درخواست کن…» خاموش باشد.", 'severity' => 100, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
 	}
 	$blocked = array();
 	$assets  = array();
@@ -446,17 +446,17 @@ function sap_detect_robots( $ctx ) {
 		if ( 'منابع سایت' === $t['label'] ) {
 			$assets[] = $t['path'];
 		} elseif ( '/' !== $t['path'] ) {
-			$blocked[] = array( 'page' => $t['label'], 'path' => $t['path'] );
+			$blocked[] = array( 'url' => untrailingslashit( sap_site_base( $ctx['project'] ) ) . $t['path'], 'page' => $t['label'] );
 		}
 	}
 	if ( $blocked ) {
-		$out[] = array( 'key' => 'blocked', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در robots.txt مسدود است', sap_num( count( $blocked ) ) ), 'detail' => 'این صفحات در نقشه کلمات هستند ولی گوگل اجازه خزش آن‌ها را ندارد. قانون Disallow مربوط را بردارید یا Allow اختصاصی بگذارید.', 'severity' => 80, 'effort' => 0.5, 'evidence' => array( 'section' => 'robots', 'cols' => array( 'page' => 'صفحه', 'path' => 'مسیر' ), 'items' => $blocked ) );
+		$out[] = array( 'key' => 'blocked', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در robots.txt مسدود است', sap_num( count( $blocked ) ) ), 'detail' => "گوگل اجازه خواندن این صفحات را ندارد.\n۱. رنک‌مث › تنظیمات عمومی › ویرایش robots.txt را باز کنید.\n۲. خط Disallow‌ی را که با شروع آدرس این صفحات یکی است پاک کنید.\n۳. ذخیره کنید و «بررسی دوباره» را بزنید.", 'severity' => 80, 'effort' => 0.5, 'evidence' => array( 'section' => 'robots', 'cols' => array(), 'items' => $blocked ) );
 	}
 	if ( $assets ) {
-		$out[] = array( 'key' => 'assets', 'context' => 'technical', 'title' => 'فایل‌های CSS/JS یا تصاویر در robots.txt مسدودند', 'detail' => 'مسیرهای ' . implode( '، ', $assets ) . ' بسته شده‌اند؛ گوگل برای رندر صفحه و تشخیص موبایل‌فرندلی به این فایل‌ها نیاز دارد. این Disallowها را حذف کنید.', 'severity' => 55, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
+		$out[] = array( 'key' => 'assets', 'context' => 'technical', 'title' => 'فایل‌های CSS/JS یا تصاویر در robots.txt مسدودند', 'detail' => "گوگل بدون این فایل‌ها ظاهر واقعی صفحه را نمی‌بیند.\n۱. رنک‌مث › تنظیمات عمومی › ویرایش robots.txt را باز کنید.\n۲. خط Disallow این مسیرها را پاک کنید:\n" . implode( "\n", $assets ), 'severity' => 55, 'effort' => 0.25, 'evidence' => array( 'section' => 'robots' ) );
 	}
 	if ( empty( $r['sitemaps'] ) ) {
-		$out[] = array( 'key' => 'no_sitemap', 'context' => 'technical', 'title' => 'آدرس سایت‌مپ در robots.txt اعلام نشده', 'detail' => 'خط «Sitemap: https://…/sitemap_index.xml» را به انتهای robots.txt اضافه کنید تا همه موتورهای جستجو سایت‌مپ را پیدا کنند.', 'severity' => 20, 'effort' => 0.1, 'evidence' => array( 'section' => 'robots' ) );
+		$out[] = array( 'key' => 'no_sitemap', 'context' => 'technical', 'title' => 'آدرس سایت‌مپ در robots.txt اعلام نشده', 'detail' => "با این خط همه موتورهای جستجو سایت‌مپ را پیدا می‌کنند.\n۱. رنک‌مث › تنظیمات عمومی › ویرایش robots.txt را باز کنید.\n۲. در آخرین خط، کلمه Sitemap: و بعد آدرس زیر را بنویسید:\n" . ( (string) ( $ctx['sitemap_check']['root'] ?? '' ) ?: sap_site_base( $ctx['project'] ) . 'sitemap_index.xml' ), 'severity' => 20, 'effort' => 0.1, 'evidence' => array( 'section' => 'robots' ) );
 	}
 	return $out;
 }
@@ -465,22 +465,22 @@ function sap_detect_sitemap_check( $ctx ) {
 	$s   = $ctx['sitemap_check'];
 	$out = array();
 	if ( '' === (string) $s['root'] ) {
-		return array( array( 'key' => 'none', 'context' => 'technical', 'title' => 'سایت‌مپ XML قابل خواندن پیدا نشد', 'detail' => 'در رنک‌مث بخش Sitemap Settings را فعال کنید و آدرس /sitemap_index.xml را در مرورگر باز کنید؛ اگر خطا یا صفحه خالی می‌دهد، کش/فایروال را بررسی کنید. سپس آن را در سرچ کنسول ثبت کنید.', 'severity' => 75, 'effort' => 0.5, 'evidence' => array( 'section' => 'sitemap' ) ) );
+		return array( array( 'key' => 'none', 'context' => 'technical', 'title' => 'سایت‌مپ XML قابل خواندن پیدا نشد', 'detail' => "گوگل فهرست صفحات سایت را ندارد.\n۱. رنک‌مث › پیشخوان: ماژول «نقشه سایت» را روشن کنید.\n۲. آدرس /sitemap_index.xml را در مرورگر باز کنید؛ اگر ۴۰۴ داد، تنظیمات › پیوندهای یکتا را باز کنید و فقط «ذخیره» را بزنید.\n۳. در سرچ کنسول › Sitemaps آن را ثبت کنید.", 'severity' => 75, 'effort' => 0.5, 'evidence' => array( 'section' => 'sitemap' ) ) );
 	}
 	if ( $s['missing'] ) {
-		$out[] = array( 'key' => 'missing', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در سایت‌مپ نیست', sap_num( count( $s['missing'] ) ) ), 'detail' => 'این صفحات قابل‌ایندکس، کنونیکال خودشان و دارای نمایش در گوگل هستند ولی در سایت‌مپ نیامده‌اند؛ معمولاً یعنی نوع محتوا یا طبقه‌بندی آن در تنظیمات سایت‌مپ رنک‌مث غیرفعال است.' . ( ! empty( $s['skipped'] ) ? ' (' . sap_num( $s['skipped'] ) . ' آدرس دیگر — فیلتر، صفحه‌بندی، سبد خرید، کنونیکال‌شده به صفحه‌ای که در سایت‌مپ هست یا noindex — عمداً حساب نشد.)' : '' ), 'url' => $s['missing'][0]['url'], 'severity' => 50, 'effort' => 0.5, 'impact' => array_sum( array_column( $s['missing'], 'impr' ) ) / 10, 'evidence' => array( 'section' => 'sitemap', 'cols' => array( 'title' => 'صفحه', 'url' => 'آدرس', 'impr' => 'نمایش' ), 'items' => array_slice( $s['missing'], 0, 25 ) ) );
+		$out[] = array( 'key' => 'missing', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در سایت‌مپ نیست', sap_num( count( $s['missing'] ) ) ), 'detail' => "این صفحات در گوگل دیده می‌شوند ولی در سایت‌مپ نیستند؛ معمولاً نوع آن‌ها در سایت‌مپ خاموش است.\n۱. ببینید بیشتر ردیف‌ها از چه نوعی هستند (برگه، محصول، دسته…).\n۲. رنک‌مث › تنظیمات نقشه سایت: زبانه همان نوع را باز و «افزودن به نقشه سایت» را روشن کنید.\n۳. اگر فقط چند صفحه جا مانده، در ویرایش صفحه › رنک‌مث › پیشرفته مطمئن شوید noindex نیست.", 'url' => $s['missing'][0]['url'], 'severity' => 50, 'effort' => 0.5, 'impact' => array_sum( array_column( $s['missing'], 'impr' ) ) / 10, 'evidence' => array( 'section' => 'sitemap', 'cols' => array( 'impr' => 'نمایش' ), 'items' => $s['missing'] ) );
 	}
 	if ( $s['bad'] ) {
-		$out[] = array( 'key' => 'bad', 'context' => 'technical', 'title' => sprintf( '%s آدرس خراب، ریدایرکت یا noindex داخل سایت‌مپ', sap_num( count( $s['bad'] ) ) ), 'detail' => 'سایت‌مپ فقط باید آدرس‌های ۲۰۰ و قابل‌ایندکس را داشته باشد. این آدرس‌ها را از سایت‌مپ حذف کنید (یا مشکل خود صفحه را حل کنید).', 'severity' => 45, 'effort' => 1, 'evidence' => array( 'section' => 'sitemap', 'cols' => array( 'url' => 'آدرس', 'why' => 'مشکل' ), 'items' => array_slice( $s['bad'], 0, 25 ) ) );
+		$out[] = array( 'key' => 'bad', 'context' => 'technical', 'title' => sprintf( '%s آدرس خراب، ریدایرکت یا noindex داخل سایت‌مپ', sap_num( count( $s['bad'] ) ) ), 'detail' => "سایت‌مپ فقط باید صفحات سالم را داشته باشد.\n۱. ردیف‌های noindex: اگر صفحه مهم است Index کنید؛ وگرنه رنک‌مث خودش آن را برمی‌دارد، کافی است کش سایت‌مپ پاک شود.\n۲. ردیف‌های ریدایرکت و ۴۰۴: صفحه یا دسته قدیمی را در وردپرس پیش‌نویس یا حذف کنید.\n۳. رنک‌مث › وضعیت و ابزارها › «پاک کردن کش نقشه سایت».", 'severity' => 45, 'effort' => 1, 'evidence' => array( 'section' => 'sitemap', 'cols' => array( 'why' => 'مشکل' ), 'items' => $s['bad'] ) );
 	}
 	if ( $s['other_host'] ) {
-		$out[] = array( 'key' => 'host', 'context' => 'technical', 'title' => 'آدرس‌های http یا دامنه دیگر در سایت‌مپ', 'detail' => 'همه آدرس‌های سایت‌مپ باید با نسخه اصلی سایت (https و با/بدون www یکسان) باشند. آدرس سایت در تنظیمات وردپرس را بررسی کنید.', 'severity' => 40, 'effort' => 0.5, 'evidence' => array( 'section' => 'sitemap', 'items' => array_map( function ( $u ) {
+		$out[] = array( 'key' => 'host', 'context' => 'technical', 'title' => 'آدرس‌های http یا دامنه دیگر در سایت‌مپ', 'detail' => "آدرس‌های سایت‌مپ باید دقیقاً با نسخه اصلی سایت یکی باشند.\n۱. تنظیمات وردپرس › عمومی: «نشانی وردپرس» و «نشانی سایت» را با https و یک شکل (با یا بدون www) بگذارید.\n۲. رنک‌مث › وضعیت و ابزارها › «پاک کردن کش نقشه سایت».", 'severity' => 40, 'effort' => 0.5, 'evidence' => array( 'section' => 'sitemap', 'items' => array_map( function ( $u ) {
 			return array( 'url' => $u );
-		}, $s['other_host'] ), 'cols' => array( 'url' => 'آدرس' ) ) );
+		}, $s['other_host'] ), 'cols' => array() ) );
 	}
 	foreach ( (array) $s['maps'] as $m ) {
 		if ( empty( $m['index'] ) && 0 === (int) $m['count'] ) {
-			$out[] = array( 'key' => 'empty:' . $m['url'], 'context' => 'technical', 'title' => 'سایت‌مپ خالی: ' . sap_short_url( $m['url'], 50 ), 'detail' => 'این سایت‌مپ هیچ آدرسی ندارد؛ نوع محتوای آن را در تنظیمات سایت‌مپ غیرفعال کنید یا علت خالی بودن را بررسی کنید.', 'url' => $m['url'], 'severity' => 20, 'effort' => 0.25, 'evidence' => array( 'section' => 'sitemap' ) );
+			$out[] = array( 'key' => 'empty:' . $m['url'], 'context' => 'technical', 'title' => 'سایت‌مپ خالی: ' . sap_short_url( $m['url'], 50 ), 'detail' => "این فایل هیچ صفحه‌ای ندارد.\n۱. رنک‌مث › تنظیمات نقشه سایت را باز کنید.\n۲. نوع محتوایی را که خالی است خاموش کنید.", 'url' => $m['url'], 'severity' => 20, 'effort' => 0.25, 'evidence' => array( 'section' => 'sitemap' ) );
 		}
 	}
 	return $out;
@@ -519,10 +519,10 @@ function sap_detect_index_inspect( $ctx ) {
 		}
 	}
 	if ( $bad ) {
-		$out[] = array( 'key' => 'not_indexed', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در گوگل ایندکس نیست', sap_num( count( $bad ) ) ), 'detail' => 'طبق URL Inspection سرچ کنسول این صفحات ایندکس نیستند، در حالی که در خزش Screaming Frog کد ۲۰۰، قابل‌ایندکس و کنونیکال خودشان هستند (صفحات ریدایرکت‌شده، حذف‌شده، noindex و کنونیکال‌شده عمداً حذف شدند). ستون «سرنخ از خزش» علت محتمل را نشان می‌دهد: محتوا را تقویت کنید، از متن صفحات مرتبط لینک بدهید و سپس در سرچ کنسول «درخواست ایندکس» بزنید.', 'url' => $bad[0]['url'], 'severity' => 85, 'effort' => 1, 'evidence' => array( 'section' => 'index', 'cols' => array( 'page' => 'صفحه', 'state' => 'وضعیت در گوگل', 'why' => 'سرنخ از خزش', 'crawl' => 'آخرین خزش گوگل' ), 'items' => $bad ) );
+		$out[] = array( 'key' => 'not_indexed', 'context' => 'technical', 'title' => sprintf( '%s صفحه مهم در گوگل ایندکس نیست', sap_num( count( $bad ) ) ), 'detail' => "سرچ کنسول می‌گوید این صفحات در گوگل نیستند، با اینکه باز می‌شوند و noindex هم نیستند. «علت احتمالی» هر ردیف نقطه شروع است.\n۱. اگر محتوا کم یا تکراری است، متن صفحه را کامل و متمایز کنید.\n۲. از دو یا سه صفحه مرتبط به آن لینک بدهید.\n۳. آدرس را در نوار بالای سرچ کنسول بچسبانید و «درخواست ایندکس» را بزنید.", 'url' => $bad[0]['url'], 'severity' => 85, 'effort' => 1, 'evidence' => array( 'section' => 'index', 'cols' => array( 'state' => 'وضعیت در گوگل', 'why' => 'علت احتمالی', 'crawl' => 'آخرین بازدید گوگل' ), 'items' => $bad ) );
 	}
 	if ( $can ) {
-		$out[] = array( 'key' => 'canonical', 'context' => 'technical', 'title' => sprintf( 'گوگل برای %s صفحه کنونیکال دیگری انتخاب کرده', sap_num( count( $can ) ) ), 'detail' => 'کنونیکال انتخابی گوگل با کنونیکال صفحه یکی نیست؛ یعنی گوگل صفحه را تکراری می‌داند. محتوای این صفحات را متمایز کنید یا کنونیکال/ریدایرکت درست بگذارید.', 'url' => $can[0]['url'], 'severity' => 60, 'effort' => 1, 'evidence' => array( 'section' => 'index', 'cols' => array( 'page' => 'صفحه', 'google' => 'کنونیکال گوگل' ), 'items' => $can ) );
+		$out[] = array( 'key' => 'canonical', 'context' => 'technical', 'title' => sprintf( 'گوگل برای %s صفحه کنونیکال دیگری انتخاب کرده', sap_num( count( $can ) ) ), 'detail' => "گوگل این صفحه را نسخه تکراری صفحه دیگری می‌داند و آن یکی را نشان می‌دهد.\n۱. هر دو صفحه را کنار هم باز کنید.\n۲. اگر واقعاً یکی هستند، صفحه ضعیف‌تر را با ۳۰۱ به «انتخاب گوگل» بفرستید.\n۳. اگر متفاوت‌اند، عنوان، تیتر و متن این صفحه را متمایز کنید.", 'url' => $can[0]['url'], 'severity' => 60, 'effort' => 1, 'evidence' => array( 'section' => 'index', 'cols' => array( 'google' => 'انتخاب گوگل' ), 'items' => $can ) );
 	}
 	return $out;
 }

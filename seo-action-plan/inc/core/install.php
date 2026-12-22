@@ -410,10 +410,50 @@ function sap_install() {
 	if ( ! wp_next_scheduled( 'sap_hourly' ) ) {
 		wp_schedule_event( time() + 300, 'hourly', 'sap_hourly' );
 	}
-	if ( (int) get_option( 'sap_db_version' ) < 22 && function_exists( 'sap_std_drop_seeds' ) ) {
+	$from = (int) get_option( 'sap_db_version' );
+	if ( $from < 22 && function_exists( 'sap_std_drop_seeds' ) ) {
 		sap_std_drop_seeds(); // 0.44: no starter checklists.
 	}
+	if ( $from && $from < 23 ) {
+		sap_upgrade_23();
+	}
 	update_option( 'sap_db_version', SAP_DB_VERSION, false );
+}
+
+/**
+ * 0.46: content findings, per-page proposals and non-emergency alerts are gone.
+ * Their rows are deleted (tasks made from them stay), then every project is
+ * analysed once in the background so the kept rows get the new wording.
+ */
+function sap_upgrade_23() {
+	global $wpdb;
+	$t    = sap_table( 'findings' );
+	$keep = array_merge( array( 'ai_tech', 'ai_offpage' ), array_keys( sap_detectors() ) );
+	$in   = implode( ',', array_map( function ( $d ) use ( $wpdb ) {
+		return $wpdb->prepare( '%s', $d );
+	}, $keep ) );
+	do {
+		$ids = $wpdb->get_col( "SELECT id FROM $t WHERE detector NOT IN ($in) AND context <> 'offpage' LIMIT 1000" ); // phpcs:ignore
+		if ( $ids ) {
+			$l = implode( ',', array_map( 'intval', $ids ) );
+			$wpdb->query( 'UPDATE ' . sap_table( 'tasks' ) . " SET finding_id = 0 WHERE finding_id IN ($l)" ); // phpcs:ignore
+			$wpdb->query( 'DELETE FROM ' . sap_table( 'comments' ) . " WHERE object_type = 'finding' AND object_id IN ($l)" ); // phpcs:ignore
+			$gone = $wpdb->query( "DELETE FROM $t WHERE id IN ($l)" ); // phpcs:ignore
+		}
+	} while ( $ids && $gone );
+	$wpdb->query( "OPTIMIZE TABLE $t" ); // phpcs:ignore
+	$wpdb->query( 'DELETE FROM ' . sap_table( 'alerts' ) . " WHERE rule NOT IN ('uptime','ssl','pages','blocked') OR severity NOT IN ('critical','warning')" ); // phpcs:ignore
+	$wpdb->query( 'DELETE FROM ' . sap_table( 'datasets' ) . " WHERE source IN ('ai_content','upd_pages')" ); // phpcs:ignore
+	$wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE 'sap\\_links\\_dropped\\_%'" ); // phpcs:ignore
+	foreach ( sap_projects() as $i => $p ) {
+		delete_option( 'sap_alert_state_' . $p['id'] ); // Hashes and averages of the removed rules.
+		if ( isset( $p['options']['alert_rules'] ) ) {
+			sap_project_set_option( $p['id'], 'alert_rules', array_intersect_key( (array) $p['options']['alert_rules'], sap_alert_rules() ) );
+		}
+		if ( sap_project_is_seo( $p ) ) {
+			wp_schedule_single_event( time() + 60 + 180 * $i, 'sap_reanalyze', array( $p['id'] ) );
+		}
+	}
 }
 
 /**

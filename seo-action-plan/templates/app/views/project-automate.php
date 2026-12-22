@@ -35,6 +35,7 @@ $pg    = max( 1, (int) ( $_GET['pg'] ?? 1 ) ); // phpcs:ignore WordPress.Securit
 	<div class="sap-auto-intro">
 		<h2><?php echo sap_icon( 'bolt' ); // phpcs:ignore ?>اتوماسیون سایت با تایید</h2>
 		<p class="sap-muted">سکان تغییر را دقیق می‌سازد و پیش‌نمایش می‌دهد؛ شما تایید می‌کنید، روی سایت اعمال می‌شود، به‌صورت کار انجام‌شده در لاگ اقدامات و ارزیابی اثر ثبت می‌شود و هر وقت بخواهید با یک کلیک برمی‌گردد.</p>
+		<p class="sap-small sap-muted">نوشتن لینک، اسکیما و متن جایگزین با <?php echo sap_ai_connected() ? 'قوی‌ترین مدل پنل: <bdi>' . esc_html( sap_ai_model_for( 'auto' ) ) . '</bdi>' : 'قوی‌ترین مدل پنل انجام می‌شود؛ هنوز کلید هوش مصنوعی وارد نشده'; ?>. <a href="<?php echo esc_url( sap_url( 'settings' ) ); ?>">تغییر مدل</a></p>
 		<?php if ( is_wp_error( $ready ) ) : ?>
 			<p class="sap-callout"><?php echo sap_icon( 'alert', 16 ); // phpcs:ignore ?><?php echo esc_html( $ready->get_error_message() ); ?> <a href="<?php echo esc_url( sap_project_url( $pid, 'settings' ) ); ?>">تنظیمات اتصال</a></p>
 		<?php endif; ?>
@@ -70,21 +71,21 @@ $pg    = max( 1, (int) ( $_GET['pg'] ?? 1 ) ); // phpcs:ignore WordPress.Securit
 			<button class="sap-btn is-primary" type="submit" <?php disabled( is_wp_error( $ready ) ); ?>>پیش‌نمایش درج</button>
 		</form>
 		<?php if ( ! $queue ) : ?>
-			<div class="sap-empty"><?php echo sap_icon( 'link', 28 ); // phpcs:ignore ?><p>پیشنهاد لینک داخلی بازی نیست. پیشنهادهای لینک‌سازی از تحلیل محتوا (تب «سئو محتوا») می‌آیند؛ یا بالا دستی وارد کنید.</p></div>
+			<div class="sap-empty"><?php echo sap_icon( 'link', 28 ); // phpcs:ignore ?><p>هنوز لینکی پیشنهاد نشده. مدل قوی پنل صفحات مهم و صفحات در حال آپدیت را می‌خواند و برای هر کدام مبدأ، انکر و جای دقیق پیشنهاد می‌دهد.</p><button type="button" class="sap-btn is-primary" data-sap-step="ai_links" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() ); ?>><?php echo sap_icon( 'spark', 14 ); // phpcs:ignore ?>پیدا کردن لینک‌های داخلی</button></div>
 		<?php else : ?>
 			<h3 class="sap-h3">پیشنهادهای لینک‌سازی (<?php echo esc_html( sap_num( count( $open ) ) ); ?> باز از <?php echo esc_html( sap_num( count( $queue ) ) ); ?>)</h3>
 			<ul class="sap-link-q">
 				<?php foreach ( array_slice( $queue, ( $cur - 1 ) * 20, 20 ) as $r ) : ?>
 					<li class="<?php echo $r['done'] ? 'is-done' : ''; ?>">
 						<div class="sap-link-q-path">
-							<p><span class="sap-muted sap-small">از</span> <b><?php echo esc_html( $r['source_t'] ?: sap_page_title( $pid, $r['source'] ) ?: sap_short_url( $r['source'], 40 ) ); ?></b> <?php echo sap_url_tag( $r['source'], 40 ); // phpcs:ignore ?></p>
+							<p><span class="sap-muted sap-small">از</span> <b><?php echo esc_html( sap_page_title( $pid, $r['source'] ) ?: sap_short_url( $r['source'], 40 ) ); ?></b> <?php echo sap_url_tag( $r['source'], 40 ); // phpcs:ignore ?></p>
 							<p><span class="sap-muted sap-small">به</span> <b><?php echo esc_html( sap_page_title( $pid, $r['target'] ) ?: sap_short_url( $r['target'], 40 ) ); ?></b> <?php echo sap_url_tag( $r['target'], 40 ); // phpcs:ignore ?></p>
 							<p class="sap-link-q-anchor">انکر: <mark>«<?php echo esc_html( $r['anchor'] ); ?>»</mark><?php echo $r['placement'] ? ' <span class="sap-muted sap-small">· ' . esc_html( $r['placement'] ) . '</span>' : ''; ?></p>
 						</div>
 						<?php if ( $r['done'] ) : ?>
 							<span class="sap-chip is-good">درج شد · <?php echo esc_html( sap_jdate( $r['done']['at'], 'short' ) ); ?></span>
 						<?php else : ?>
-							<button type="button" class="sap-btn is-soft" data-sap-auto-preview="link" data-project="<?php echo esc_attr( $pid ); ?>" data-source="<?php echo esc_attr( $r['source'] ); ?>" data-target="<?php echo esc_attr( $r['target'] ); ?>" data-anchor="<?php echo esc_attr( $r['anchor'] ); ?>" data-finding_id="<?php echo esc_attr( $r['finding_id'] ); ?>" <?php disabled( is_wp_error( $ready ) ); ?>>پیش‌نمایش درج</button>
+							<button type="button" class="sap-btn is-soft" data-sap-auto-preview="link" data-project="<?php echo esc_attr( $pid ); ?>" data-source="<?php echo esc_attr( $r['source'] ); ?>" data-target="<?php echo esc_attr( $r['target'] ); ?>" data-anchor="<?php echo esc_attr( $r['anchor'] ); ?>" <?php disabled( is_wp_error( $ready ) ); ?>>پیش‌نمایش درج</button>
 						<?php endif; ?>
 					</li>
 				<?php endforeach; ?>

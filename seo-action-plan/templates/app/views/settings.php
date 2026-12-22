@@ -93,16 +93,16 @@ $auth  = sap_google_auth_url();
 		</div>
 		<div class="sap-grid-3">
 			<label>مدل تحلیل عمیق<input type="text" name="ai_model" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model'] ); ?>">
-				<small>Focus، تحلیل محتوا، تکنیکال، آف‌پیج، ایده‌ها و جمع‌بندی اکشن پلن.</small>
+				<small>Focus، تحلیل صفحه، کنیبالیزیشن، تکنیکال، آف‌پیج، ایده‌ها و جمع‌بندی اکشن پلن.</small>
 			</label>
 			<label>مدل سبک (کارهای حجیم و ساده)<input type="text" name="ai_model_light" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model_light'] ); ?>" placeholder="خالی = همان مدل تحلیل">
-				<small>نقشه کلمات، کنیبالیزیشن، لینک داخلی و بریف‌ها؛ بیشترین توکن را مصرف می‌کنند.</small>
+				<small>نقشه محتوایی و بریف‌ها؛ بیشترین توکن را مصرف می‌کنند.</small>
 			</label>
 			<label>مدل «بنویس برام»<input type="text" name="ai_model_assist" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model_assist'] ); ?>">
 				<small>خروجی آماده هر تسک (تایتل، متا، FAQ و…).</small>
 			</label>
-			<label>مدل برنامه‌ریز شناسنامه پروژه<input type="text" name="ai_model_plan" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model_plan'] ?? '' ); ?>" placeholder="claude-opus-5-5">
-				<small>سؤال‌ها و برنامه کامل پروژه از روی شناسنامه؛ خالی = قوی‌ترین مدل (Claude Opus).</small>
+			<label>مدل قوی (برنامه پروژه و اتوماسیون سایت)<input type="text" name="ai_model_plan" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model_plan'] ?? '' ); ?>" placeholder="claude-opus-5-5">
+				<small>برنامه پروژه، استراتژی آپدیت، لینک داخلی، اسکیما، متن جایگزین و ویژگی محصول. خالی = قوی‌ترین مدل (Claude Opus).</small>
 			</label>
 			<label>مدل راهنمای تیم (شفاف‌سازی کار و «از هوش مصنوعی بپرس»)<input type="text" name="ai_model_help" dir="ltr" list="sap-ai-models" value="<?php echo esc_attr( $s['ai_model_help'] ); ?>" placeholder="gemini-2.5-flash-lite"><small>پیش‌فرض Gemini 2.5 Flash-Lite (خیلی ارزان).</small></label>
 			<label>سقف بودجه ماهانه (دلار)<input type="number" name="ai_budget" min="0" step="0.5" value="<?php echo esc_attr( $s['ai_budget'] ); ?>">
@@ -218,7 +218,7 @@ $auth  = sap_google_auth_url();
 		</div>
 		<h3 class="sap-h3">هشدارها از چه کانالی؟</h3>
 		<div class="sap-sev-grid">
-			<?php foreach ( array( 'critical' => 'بحرانی', 'warning' => 'هشدار', 'info' => 'اطلاع' ) as $sv => $sl ) : ?>
+			<?php foreach ( array( 'critical' => 'اورژانسی', 'warning' => 'هشدار (نزدیک شدن انقضای SSL)' ) as $sv => $sl ) : ?>
 				<?php $on = sap_list( (string) $s[ 'alert_' . $sv ] ); ?>
 				<div class="sap-sev is-<?php echo esc_attr( $sv ); ?>"><b><?php echo esc_html( $sl ); ?></b>
 					<?php foreach ( sap_notify_channels() as $ck => $cl ) : ?>
@@ -228,7 +228,7 @@ $auth  = sap_google_auth_url();
 			<?php endforeach; ?>
 		</div>
 		<div class="sap-grid-3">
-			<label>ساعت بررسی‌های روزانه و خلاصه هشدارها<input type="number" name="alert_hour" min="0" max="23" value="<?php echo esc_attr( (int) ( $s['alert_hour'] ?? 9 ) ); ?>"><small>سرعت سایت، رتبه کلمات، SSL و… روزی یک بار در این ساعت بررسی و خلاصه ارسال می‌شود.</small></label>
+			<label>ساعت بررسی روزانه<input type="number" name="alert_hour" min="0" max="23" value="<?php echo esc_attr( (int) ( $s['alert_hour'] ?? 9 ) ); ?>"><small>در این ساعت سایت، SSL و صفحات مهم بررسی می‌شوند. فقط وقتی مشکل اورژانسی باشد پیام می‌آید.</small></label>
 		</div>
 		<h3 class="sap-h3">یادآوری کارهای تیم</h3>
 		<div class="sap-grid-3">
@@ -350,7 +350,7 @@ $auth  = sap_google_auth_url();
 
 <section class="sap-panel sap-transfer" id="transfer">
 	<h2><?php echo sap_icon( 'refresh' ); // phpcs:ignore ?>انتقال پروژه‌ها بین سایت‌ها (مثلاً از لوکال‌هاست به سایت اصلی)</h2>
-	<p class="sap-muted sap-small">همه داده‌های پروژه بدون تغییر منتقل می‌شود: حوزه‌های تمرکز، یافته‌ها، اکشن پلن و کارها با توضیحات و گزارش انجام، لاگ اقدامات، نقشه کلمات، بازنویسی‌ها، یادداشت‌ها، ایده‌ها و آپدیت‌ها، آرشیو ماه‌ها، هشدارها، تاریخچه رتبه، حافظه پروژه و داده‌های دریافت‌شده. شناسه‌ها در سایت مقصد بازسازی می‌شوند و اعضا با ایمیل پیدا می‌شوند.</p>
+	<p class="sap-muted sap-small">همه داده‌های پروژه بدون تغییر منتقل می‌شود: حوزه‌های تمرکز، مشکلات فنی، اکشن پلن و کارها با توضیحات و گزارش انجام، لاگ اقدامات، نقشه محتوایی، بازنویسی‌ها، یادداشت‌ها، ایده‌ها و آپدیت‌ها، آرشیو ماه‌ها، هشدارها، تاریخچه رتبه، حافظه پروژه و داده‌های دریافت‌شده. شناسه‌ها در سایت مقصد بازسازی می‌شوند و اعضا با ایمیل پیدا می‌شوند.</p>
 	<div class="sap-transfer-grid">
 		<form method="post" action="<?php echo $post; // phpcs:ignore ?>" class="sap-transfer-box">
 			<?php sap_form_fields( 'sap_transfer_export' ); ?>

@@ -101,7 +101,7 @@ $site     = $project['site_url'] ?: 'https://' . sap_project_domain( $project ) 
 
 <section class="sap-panel is-danger">
 	<h2>حذف پروژه</h2>
-	<p class="sap-muted">همه Focusها، یافته‌ها، کارها، لاگ اقدامات و داده‌های دریافتی این پروژه حذف می‌شود.</p>
+	<p class="sap-muted">همه Focusها، مشکلات فنی، کارها، لاگ اقدامات و داده‌های دریافتی این پروژه حذف می‌شود.</p>
 	<form method="post" action="<?php echo $post; // phpcs:ignore ?>" class="sap-inline">
 		<?php sap_form_fields( 'sap_delete_project', array( 'project_id' => $pid ) ); ?>
 		<input type="text" name="confirm" placeholder="DELETE" dir="ltr" class="is-tiny">

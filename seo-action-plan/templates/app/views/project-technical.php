@@ -29,12 +29,12 @@ $inspect = (array) ( sap_dataset_payload( $pid, 'gsc_inspect' )['rows'] ?? array
 	</div>
 	<div class="sap-pillar-intro">
 		<h2><?php echo sap_icon( 'settings' ); // phpcs:ignore ?>سئو تکنیکال</h2>
-		<p class="sap-muted">هفت بخش اصلی سلامت فنی سایت بررسی می‌شود؛ هر مشکل با راه‌حل دقیق به «پیشنهادها»ی پایین صفحه می‌رود و فقط بعد از تأیید شما وارد اکشن پلن ماه می‌شود.</p>
+		<p class="sap-muted">هر مشکل را باز کنید تا جای دقیق صفحه در وردپرس و مراحل رفع آن را ببینید.</p>
 		<div class="sap-actions">
-			<button type="button" class="sap-btn is-primary" data-sap-step="robots,sitemap_check,gsc_inspect,analyze" data-project="<?php echo esc_attr( $pid ); ?>" data-force><?php echo sap_icon( 'refresh' ); // phpcs:ignore ?>بررسی دوباره robots، سایت‌مپ و ایندکس (رایگان)</button>
-			<button type="button" class="sap-btn is-soft" data-sap-step="cwv,analyze" data-project="<?php echo esc_attr( $pid ); ?>" data-force>تست دوباره سرعت</button>
-			<button type="button" class="sap-btn is-soft" data-sap-step="ai_technical" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() ); ?>><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>تحلیل هوشمند تکنیکال</button>
-			<button type="button" class="sap-btn is-soft" data-sap-step="ai_triage" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() ); ?> title="هوش مصنوعی هر مشکل را با داده خزش بازبینی می‌کند: واقعی، جزئی یا غیرمشکل (با دلیل)"><?php echo sap_icon( 'check' ); // phpcs:ignore ?>بازبینی کارشناسی مشکلات</button>
+			<button type="button" class="sap-btn is-primary" data-sap-step="robots,sitemap_check,gsc_inspect,analyze" data-project="<?php echo esc_attr( $pid ); ?>" data-force><?php echo sap_icon( 'refresh' ); // phpcs:ignore ?>بررسی دوباره</button>
+			<button type="button" class="sap-btn is-soft" data-sap-step="cwv,analyze" data-project="<?php echo esc_attr( $pid ); ?>" data-force>تست سرعت</button>
+			<button type="button" class="sap-btn is-soft" data-sap-step="ai_technical" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() ); ?>><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>تحلیل هوشمند</button>
+			<button type="button" class="sap-btn is-soft" data-sap-step="ai_triage" data-project="<?php echo esc_attr( $pid ); ?>" data-force <?php disabled( ! sap_ai_connected() ); ?> title="هوش مصنوعی هر مشکل را با داده خزش بازبینی می‌کند: واقعی، جزئی یا غیرمشکل (با دلیل)"><?php echo sap_icon( 'check' ); // phpcs:ignore ?>بازبینی مشکلات</button>
 		</div>
 		<?php if ( $ai ) : ?><p class="sap-small sap-muted">آخرین تحلیل هوشمند: <?php echo esc_html( sap_jdate( $ai['fetched_at'], 'short' ) . ' · ' . ( $ai['payload']['summary_line'] ?? '' ) ); ?></p><?php endif; ?>
 	</div>
@@ -98,10 +98,6 @@ $inspect = (array) ( sap_dataset_payload( $pid, 'gsc_inspect' )['rows'] ?? array
 				</table></div>
 				<?php if ( ! empty( $smap['skipped'] ) ) : ?>
 					<p class="sap-small sap-muted"><?php echo esc_html( sap_num( $smap['skipped'] ) ); ?> آدرس (فیلتر و پارامتردار، صفحه‌بندی، سبد خرید، کنونیکال‌شده به صفحه‌ای که در سایت‌مپ هست، noindex) لازم نیست در سایت‌مپ باشد و حساب نشد.</p>
-				<?php endif; ?>
-				<?php if ( $smap['missing'] ) : ?>
-					<p class="sap-label">صفحات مهمی که در سایت‌مپ نیستند</p>
-					<ul class="sap-small"><?php foreach ( array_slice( $smap['missing'], 0, 15 ) as $m ) : ?><li><?php echo sap_page_link( $m['url'], $m['title'] ?: rawurldecode( $m['url'] ) ); // phpcs:ignore ?> <span class="sap-muted">· <?php echo esc_html( sap_num( $m['impr'] ) ); ?> نمایش</span></li><?php endforeach; ?></ul>
 				<?php endif; ?>
 			<?php else : ?>
 				<p class="sap-warn">سایت‌مپی پیدا نشد. مسیرهای امتحان‌شده: <span dir="ltr"><?php echo esc_html( implode( ' , ', (array) ( $smap['tried'] ?? array() ) ) ); ?></span></p>
@@ -177,18 +173,6 @@ $inspect = (array) ( sap_dataset_payload( $pid, 'gsc_inspect' )['rows'] ?? array
 		<?php elseif ( 'nodata' === $s['status'] ) : ?>
 			<p class="sap-warn">داده این بخش هنوز دریافت نشده. <?php echo in_array( 'crawl', $s['needs'], true ) ? 'مراحل «اتصال Screaming Frog» در بالای همین بخش را دنبال کنید.' : 'دکمه‌های بالای صفحه یا «تحلیل کامل» را بزنید.'; ?></p>
 		<?php endif; ?>
-		<?php if ( ! empty( $ai['payload']['issues'] ) ) : ?>
-			<?php
-			$map_area = array( 'sitemap' => 'sitemap', 'robots' => 'robots', 'cwv' => 'speed', 'schema' => 'schema', 'index' => 'index', 'pages' => 'pages', 'crawl' => 'crawl', 'onpage' => 'crawl', 'redirects' => 'redirects', 'links' => 'links' );
-			$ai_here  = array_filter( $ai['payload']['issues'], function ( $i ) use ( $map_area, $open ) {
-				return ( $map_area[ $i['area'] ] ?? '' ) === $open;
-			} );
-			?>
-			<?php if ( $ai_here ) : ?>
-				<p class="sap-label">تحلیل هوشمند این بخش</p>
-				<ul class="sap-ai-issues"><?php foreach ( $ai_here as $i ) : ?><li><b><?php echo esc_html( $i['title'] ); ?></b> <span class="sap-chip is-prio-<?php echo esc_attr( $i['priority'] ); ?>"><?php echo esc_html( $i['priority'] ); ?></span><p class="sap-small"><?php echo esc_html( $i['detail'] ); ?></p></li><?php endforeach; ?></ul>
-			<?php endif; ?>
-		<?php endif; ?>
 	</section>
 <?php endif; ?>
 
@@ -196,8 +180,8 @@ $inspect = (array) ( sap_dataset_payload( $pid, 'gsc_inspect' )['rows'] ?? array
 sap_view( 'proposals', array(
 	'project'  => $project,
 	'items'    => sap_proposals( $pid, 'technical', array( 'section' => $open ) ),
-	'title'    => $open ? 'پیشنهادهای «' . $labels[ $open ] . '»' : 'پیشنهادهای تکنیکال',
+	'title'    => $open ? 'مشکلات «' . $labels[ $open ] . '»' : 'مشکلات فنی',
 	'here'     => $here,
 	'sections' => $labels,
-	'empty'    => 'پیشنهاد تکنیکالی در انتظار تأیید نیست. بعد از دریافت داده‌ها و «تحلیل هوشمند تکنیکال» اینجا پر می‌شود.',
+	'empty'    => 'مشکل فنی بازی نیست.',
 ) );

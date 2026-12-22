@@ -27,7 +27,7 @@ function sap_sms_providers() {
  * Channels: key => label.
  */
 function sap_notify_channels() {
-	return array( 'email' => 'ایمیل', 'sms' => 'پیامک', 'tg' => 'تلگرام', 'bale' => 'بله', 'digest' => 'فقط خلاصه روزانه' );
+	return array( 'email' => 'ایمیل', 'sms' => 'پیامک', 'tg' => 'تلگرام', 'bale' => 'بله' );
 }
 
 /**

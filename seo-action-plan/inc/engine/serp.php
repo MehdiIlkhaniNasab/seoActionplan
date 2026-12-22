@@ -545,27 +545,6 @@ function sap_radar_run( $project, $weekly = null ) {
 }
 
 /**
- * Alert rule: new radar events of the day (overtakes on focus keywords are warnings).
- */
-function sap_alert_rule_radar( $project, $cfg ) {
-	$new = sap_radar_run( $project );
-	$out = array();
-	foreach ( sap_radar_events( $project['id'], 60 ) as $e ) {
-		if ( strtotime( $e['at'] ) < current_time( 'timestamp' ) - 3 * DAY_IN_SECONDS ) { // phpcs:ignore
-			continue;
-		}
-		if ( 'overtake' === $e['type'] ) {
-			$out[] = array( $e['key'], '' !== $e['focus'] ? 'warning' : 'info', sprintf( '%s روی «%s» از ما جلو زد', $e['domain'], $e['keyword'] ), $e['detail'] );
-		} elseif ( 'new_page' === $e['type'] ) {
-			$out[] = array( $e['key'], 'info', sprintf( '%s صفحه جدید در موضوع «%s» منتشر کرد', $e['domain'], $e['keyword'] ), $e['detail'], $e['url'] );
-		} elseif ( 'page_change' === $e['type'] ) {
-			$out[] = array( $e['key'], 'info', sprintf( '%s صفحه رتبه‌دار خود روی «%s» را تغییر داد', $e['domain'], $e['keyword'] ), $e['detail'], $e['url'] );
-		}
-	}
-	return array_slice( $out, 0, 15 );
-}
-
-/**
  * Sync step.
  */
 function sap_step_radar( $project ) {

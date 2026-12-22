@@ -42,7 +42,7 @@ function sap_project_tabs( $mode = '' ) {
 	if ( 'simple' !== $mode ) {
 		return $all;
 	}
-	return array_diff_key( $all, array_flip( array( 'findings', 'insights', 'content' ) ) );
+	return array_diff_key( $all, array_flip( array( 'insights', 'content' ) ) );
 }
 
 /**
@@ -54,8 +54,7 @@ function sap_project_tabs_all() {
 		'charter'  => array( 'شناسنامه پروژه', 'log' ),
 		'alerts'   => array( 'هشدارها', 'bell' ),
 		'insights' => array( 'تحلیل هوشمند', 'spark' ),
-		'findings' => array( 'ایرادها و فرصت‌ها', 'inbox' ),
-		'keywords' => array( 'نقشه کلمات', 'research' ),
+		'keywords' => array( 'نقشه محتوایی', 'research' ),
 		'content'  => array( 'بازنویسی محتوا', 'log' ),
 		'plan'     => array( 'اکشن پلن ماهانه', 'list' ),
 		'calendar' => array( 'تقویم محتوا', 'clock' ),
@@ -95,7 +94,7 @@ function sap_project_groups() {
 		'content'   => array( 'سئو محتوا', 'log', array( 'audit', 'updates', 'serp', 'keywords', 'calendar', 'ideas', 'content' ) ),
 		'offpage'   => array( 'آف‌پیج', 'link', array( 'offpage' ) ),
 		'keywords'  => array( 'رتبه و رقبا', 'chart', array( 'ranks', 'competitors', 'geo', 'seosignal', 'graph' ) ),
-		'work'      => array( 'برنامه و اجرا', 'list', array( 'plan', 'automate', 'experiments', 'impact', 'findings', 'activity', 'report' ) ),
+		'work'      => array( 'برنامه و اجرا', 'list', array( 'plan', 'automate', 'experiments', 'impact', 'activity', 'report' ) ),
 	);
 }
 

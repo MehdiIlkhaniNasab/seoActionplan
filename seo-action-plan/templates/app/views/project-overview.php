@@ -70,7 +70,7 @@ foreach ( $tasks as $t ) {
 			<a class="sap-btn is-primary" href="<?php echo esc_url( sap_project_url( $pid, 'settings' ) ); ?>">اتصال سرچ کنسول و شیت</a>
 		<?php break; case 'analyze': ?>
 			<h2>اولین تحلیل را اجرا کنید</h2>
-			<p>داده‌های سرچ کنسول، شیت، سئو سیگنال و خزش گرفته می‌شود، ایرادها و فرصت‌ها کشف می‌شوند<?php echo sap_ai_connected() ? ' و هوش مصنوعی وضعیت پروژه را تشخیص می‌دهد و اکشن پلن پیشنهاد می‌کند' : ''; ?>. حدود ۱ تا ۳ دقیقه.</p>
+			<p>سایت و سرچ کنسول خوانده می‌شود، نقشه محتوایی ساخته می‌شود و مشکلات فنی و صفحه‌های مناسب آپدیت مشخص می‌شوند<?php echo sap_ai_connected() ? ' و هوش مصنوعی وضعیت پروژه را تشخیص می‌دهد و اکشن پلن پیشنهاد می‌کند' : ''; ?>. حدود ۱ تا ۳ دقیقه.</p>
 			<button type="button" class="sap-btn is-primary is-lg" data-sap-sync="<?php echo esc_attr( $pid ); ?>"><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>تحلیل کامل پروژه</button>
 		<?php break; case 'focus': ?>
 			<h2>روی کدام بخش سایت تمرکز دارید؟</h2>
@@ -82,7 +82,7 @@ foreach ( $tasks as $t ) {
 			</form>
 		<?php break; case 'plan': ?>
 			<h2>اکشن پلن <?php echo esc_html( sap_period_label( $period ) ); ?> را بسازید</h2>
-			<p><?php echo $ai ? sprintf( 'هوش مصنوعی %s کار مشخص برای این ماه پیشنهاد داده (پایین همین صفحه). با یک کلیک به برنامه اضافه می‌شوند.', esc_html( sap_num( count( $ai['plan'] ) ) ) ) : sprintf( 'از میان %s یافته باز، مهم‌ترین‌ها تا سقف %s ساعت ظرفیت ماه انتخاب می‌شوند.', esc_html( sap_num( $counts['total'] ) ), esc_html( sap_num( $project['capacity_hours'] ) ) ); ?></p>
+			<p><?php echo $ai ? sprintf( 'هوش مصنوعی %s کار مشخص برای این ماه پیشنهاد داده (پایین همین صفحه). با یک کلیک به برنامه اضافه می‌شوند.', esc_html( sap_num( count( $ai['plan'] ) ) ) ) : sprintf( 'مهم‌ترین کارها تا سقف %s ساعت ظرفیت ماه انتخاب می‌شوند.', esc_html( sap_num( $project['capacity_hours'] ) ) ); ?></p>
 			<form method="post" action="<?php echo $post; // phpcs:ignore ?>">
 				<?php sap_form_fields( 'sap_plan_generate', array( 'project_id' => $pid, 'period' => $period ) ); ?>
 				<button class="sap-btn is-primary is-lg" type="submit"><?php echo sap_icon( 'spark' ); // phpcs:ignore ?>ساخت اکشن پلن هوشمند</button>
@@ -94,7 +94,7 @@ foreach ( $tasks as $t ) {
 				<a class="sap-btn is-primary" href="<?php echo esc_url( sap_project_url( $pid, 'plan' ) ); ?>">رفتن به اکشن پلن</a>
 			<?php else : ?>
 				<h2>بازبینی هفتگی</h2>
-				<p>۵ دقیقه: صندوق ورودی (<?php echo esc_html( sap_num( $counts['total'] ) ); ?> یافته)، موارد در انتظار (<?php echo esc_html( sap_num( $by_st['waiting'] ?? 0 ) ); ?>) و پیشرفت ماه را مرور کنید.</p>
+				<p>۵ دقیقه: مشکلات فنی باز (<?php echo esc_html( sap_num( $counts['total'] ) ); ?>)، موارد در انتظار (<?php echo esc_html( sap_num( $by_st['waiting'] ?? 0 ) ); ?>) و پیشرفت ماه را مرور کنید.</p>
 				<form method="post" action="<?php echo $post; // phpcs:ignore ?>">
 					<?php sap_form_fields( 'sap_review_done', array( 'project_id' => $pid ) ); ?>
 					<button class="sap-btn is-primary" type="submit"><?php echo sap_icon( 'check' ); // phpcs:ignore ?>بازبینی این هفته انجام شد</button>
@@ -257,7 +257,7 @@ $tone   = function ( $v ) {
 	</div>
 	<div class="sap-week-cards">
 		<a class="<?php echo esc_attr( $tone( $tscore ) ); ?>" href="<?php echo esc_url( sap_project_url( $pid, 'technical' ) ); ?>"><b><?php echo null === $tscore ? '—' : esc_html( sap_num( $tscore ) ); ?></b><span>سلامت تکنیکال</span></a>
-		<a class="<?php echo esc_attr( $tone( $kh['score'] ) ); ?>" href="<?php echo esc_url( sap_project_url( $pid, 'keywords' ) ); ?>"><b><?php echo null === $kh['score'] ? '—' : esc_html( sap_num( $kh['score'] ) ); ?></b><span>سلامت نقشه کلمات</span><small><?php echo esc_html( sprintf( '%s از %s صفحه مهم تعیین‌تکلیف شده', sap_num( $kh['decided'] ), sap_num( $kh['important'] ) ) ); ?></small></a>
+		<a class="<?php echo esc_attr( $tone( $kh['score'] ) ); ?>" href="<?php echo esc_url( sap_project_url( $pid, 'keywords' ) ); ?>"><b><?php echo null === $kh['score'] ? '—' : esc_html( sap_num( $kh['score'] ) ); ?></b><span>سلامت نقشه محتوایی</span><small><?php echo esc_html( sprintf( '%s از %s صفحه مهم تعیین‌تکلیف شده', sap_num( $kh['decided'] ), sap_num( $kh['important'] ) ) ); ?></small></a>
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'impact' ) ); ?>"><b><span class="sap-ok"><?php echo esc_html( sap_num( $imp['growth'] ) ); ?></span> / <span class="sap-bad"><?php echo esc_html( sap_num( $imp['decline'] ) ); ?></span></b><span>اقدامات با رشد / افت</span><small><?php echo esc_html( sprintf( '%s اقدام سنجیده‌شده', sap_num( $imp['total'] ) ) ); ?></small></a>
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'plan' ) ); ?>" class="<?php echo $wk['overdue'] ? 'is-bad' : ''; ?>"><b><?php echo esc_html( sap_num( count( $wk['done'] ) ) ); ?></b><span>کار انجام‌شده در ۷ روز</span><small><?php echo esc_html( sprintf( '%s عقب‌افتاده · %s سررسید هفته آینده', sap_num( count( $wk['overdue'] ) ), sap_num( count( $wk['due'] ) ) ) ); ?></small></a>
 	</div>
@@ -298,7 +298,7 @@ $tone   = function ( $v ) {
 					<?php if ( null !== $prog ) : ?>
 						<div class="sap-progress"><i style="width:<?php echo esc_attr( round( $prog * 100 ) ); ?>%"></i></div>
 					<?php endif; ?>
-					<small class="sap-muted"><?php echo esc_html( sprintf( '%s یافته باز', sap_num( $counts['focus'][ $f['id'] ] ?? 0 ) ) ); ?><?php echo $k ? esc_html( sprintf( ' · %s از %s کلمه در صفحه اول', sap_num( $k['top10'] ), sap_num( $k['keywords'] ) ) ) : ''; ?></small>
+					<small class="sap-muted"><?php echo esc_html( sprintf( '%s مشکل فنی باز', sap_num( $counts['focus'][ $f['id'] ] ?? 0 ) ) ); ?><?php echo $k ? esc_html( sprintf( ' · %s از %s کلمه در صفحه اول', sap_num( $k['top10'] ), sap_num( $k['keywords'] ) ) ) : ''; ?></small>
 				</div>
 			<?php endforeach; ?>
 		<?php endif; ?>

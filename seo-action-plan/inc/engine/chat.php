@@ -27,7 +27,7 @@ function sap_chat_tools() {
 		'impact'         => 'اثر اقدامات انجام‌شده (رشد/افت، بهترین و بدترین)',
 		'competitors'    => 'مقایسه رودررو با رقبا روی کلمات هدف و رویدادهای اخیر رادار',
 		'serp'           => 'تحلیل ذخیره‌شده ۱۰ نتیجه اول گوگل و شکاف محتوایی یک کلمه؛ args: keyword',
-		'keymap'         => 'نقشه کلمات: کدام صفحه برای کدام کلمه است و تداخل‌ها؛ args: text',
+		'keymap'         => 'نقشه محتوایی: کدام صفحه برای کدام کلمه است و تداخل‌ها؛ args: text',
 		'inventory'      => 'آمار محتوای سایت: تعداد صفحات هر نوع، صفحات کم‌محتوا، تصاویر بدون alt، noindex',
 	);
 }
@@ -137,7 +137,7 @@ function sap_chat_run_tool( $project, $tool, $a ) {
 					$tasks[] = array( $t['title'], $t['status'], substr( (string) $t['done_at'], 0, 10 ) );
 				}
 			}
-			return array( 'url' => $url, 'wp' => $it ? array( 'title' => $it['title'], 'type' => $it['ctype'], 'words' => $it['words'], 'images' => $it['images'], 'no_alt' => $it['no_alt'], 'noindex' => $it['noindex'], 'modified' => $it['modified'], 'seo_title' => $it['seo']['seo_title'], 'meta' => $it['seo']['meta_description'] ) : null, 'keymap' => $map, 'search_console_28d' => $gsc, 'open_findings' => array_slice( $finds, 0, 10 ), 'tasks' => array_slice( $tasks, 0, 10 ) );
+			return array( 'url' => $url, 'wp' => $it ? array( 'title' => $it['title'], 'type' => $it['ctype'], 'words' => $it['words'], 'images' => $it['images'], 'no_alt' => $it['no_alt'], 'noindex' => $it['noindex'], 'modified' => $it['modified'], 'seo_title' => $it['seo']['seo_title'], 'meta' => $it['seo']['meta_description'] ) : null, 'keymap' => $map, 'search_console_28d' => $gsc, 'technical_problems' => array_slice( $finds, 0, 10 ), 'tasks' => array_slice( $tasks, 0, 10 ) );
 		case 'alerts':
 			return array( 'open' => array_map( function ( $x ) {
 				return array( $x['severity'], $x['title'], mb_substr( (string) $x['detail'], 0, 200 ), substr( $x['last_seen'] ?? $x['created_at'] ?? '', 0, 10 ) );
@@ -310,5 +310,5 @@ function sap_chat_ask( $project, $question ) {
  * Persian labels of the tools (shown under answers: «از کدام داده»).
  */
 function sap_chat_tool_labels() {
-	return array( 'search_console' => 'سرچ کنسول', 'pages_change' => 'تغییر صفحات', 'rank_history' => 'تاریخچه رتبه', 'rank_movers' => 'جابه‌جایی رتبه‌ها', 'page' => 'اطلاعات صفحه', 'alerts' => 'هشدارها', 'tasks' => 'اکشن پلن', 'activity' => 'لاگ اقدامات', 'impact' => 'ارزیابی اثر', 'competitors' => 'رقبا', 'serp' => 'تحلیل نتایج گوگل', 'keymap' => 'نقشه کلمات', 'inventory' => 'محتوای سایت' );
+	return array( 'search_console' => 'سرچ کنسول', 'pages_change' => 'تغییر صفحات', 'rank_history' => 'تاریخچه رتبه', 'rank_movers' => 'جابه‌جایی رتبه‌ها', 'page' => 'اطلاعات صفحه', 'alerts' => 'هشدارها', 'tasks' => 'اکشن پلن', 'activity' => 'لاگ اقدامات', 'impact' => 'ارزیابی اثر', 'competitors' => 'رقبا', 'serp' => 'تحلیل نتایج گوگل', 'keymap' => 'نقشه محتوایی', 'inventory' => 'محتوای سایت' );
 }

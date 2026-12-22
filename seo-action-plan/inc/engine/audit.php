@@ -300,7 +300,7 @@ function sap_content_inventory( $project ) {
 		// Words of the description itself: a category page's HTML also counts the product grid.
 		$words     = $it ? (int) $it['words'] : ( $p ? (int) $p['words'] : null );
 		if ( '' === $kw && 'page' !== $type && ! $home && ! in_array( $km_st, array( 'none', 'noindex', 'prune_410', 'prune_301' ), true ) ) {
-			$fail( 'کلمه کلیدی اصلی ندارد (نه در نقشه کلمات، نه در افزونه سئو)', 15 );
+			$fail( 'کلمه کلیدی اصلی ندارد (نه در نقشه محتوایی، نه در افزونه سئو)', 15 );
 		}
 		if ( '' !== $kw && $title && false === mb_strpos( sap_norm_text( $title ), sap_norm_text( sap_kw_core( $kw ) ) ) && ! array_intersect( sap_tokens( sap_kw_core( $kw ) ), sap_tokens( $title ) ) ) {
 			$fail( 'کلمه اصلی در تایتل نیست', 12 );
@@ -563,7 +563,7 @@ add_filter( 'sap_ai_stage_task', function ( $task, $stage ) {
 	}
 	$g = substr( $stage, 6 );
 	return implode( "\n", array(
-		'تو یک متخصص ارشد سئو محتوا و CRO برای سایت‌های فارسی هستی. این صفحات از نوع «' . ( sap_content_groups()[ $g ][0] ?? $g ) . '» هستند، با کلمه اصلی و فرعی نقشه کلمات، کوئری‌های واقعی سرچ کنسول (کوئری، جایگاه، نمایش، CTR%)، تیترها، اسکیما، بخشی از متن و نتیجه چک‌لیست خودکار (checks). داده wordpress مستقیم از خود وردپرس است: ویژگی‌ها (Attributes)، قیمت، موجودی، توضیح کوتاه، گالری، تصاویر و Alt آن‌ها، نظرات، و برای دسته‌ها تعداد و محصولات پرفروش؛ به آن استناد کن.',
+		'تو یک متخصص ارشد سئو محتوا و CRO برای سایت‌های فارسی هستی. این صفحات از نوع «' . ( sap_content_groups()[ $g ][0] ?? $g ) . '» هستند، با کلمه اصلی و فرعی نقشه محتوایی، کوئری‌های واقعی سرچ کنسول (کوئری، جایگاه، نمایش، CTR%)، تیترها، اسکیما، بخشی از متن و نتیجه چک‌لیست خودکار (checks). داده wordpress مستقیم از خود وردپرس است: ویژگی‌ها (Attributes)، قیمت، موجودی، توضیح کوتاه، گالری، تصاویر و Alt آن‌ها، نظرات، و برای دسته‌ها تعداد و محصولات پرفروش؛ به آن استناد کن.',
 		'Focusها و هدف پروژه در focuses آمده‌اند؛ تحلیل را از دید همین هدف انجام بده: چه چیزی باعث فروش یا لید بیشتر از این صفحه می‌شود.',
 		sap_audit_lens( $g ),
 		'recent_work کارهایی است که در ۷۵ روز اخیر روی همان صفحه انجام شده یا در برنامه است (تغییر تایتل/متا، آپدیت محتوا، لینک…). آن‌ها را دوباره پیشنهاد نده؛ اگر تایتل/متا یا محتوا تازه تغییر کرده، فرصت بده نتیجه‌اش دیده شود و فقط اشتباه واضح را بگو.',
@@ -652,8 +652,7 @@ add_filter( 'sap_ai_stage_postprocess', function ( $res, $project, $stage, $inpu
 	$all   = array_merge( (array) ( sap_dataset_payload( $project['id'], 'ai_audit' )['groups'] ?? array() ), array( $g => $pages + $old ) );
 	sap_dataset_put( $project['id'], 'ai_audit', array( 'groups' => $all ) );
 	delete_option( 'sap_audit_only_' . $project['id'] );
-	$n = sap_audit_to_proposals( $project, $g, $pages + $old );
-	return array( 'pages' => array_values( $pages ), 'summary_line' => sprintf( 'تحلیل %s صفحه «%s» انجام شد؛ %s اقدام برای تأیید شما آماده است.', sap_num( count( $pages ) ), sap_content_groups()[ $g ][0] ?? $g, sap_num( $n ) ) );
+	return array( 'pages' => array_values( $pages ), 'summary_line' => sprintf( 'تحلیل %s صفحه «%s» انجام شد؛ «مشاهده تحلیل» را کنار هر صفحه بزنید.', sap_num( count( $pages ) ), sap_content_groups()[ $g ][0] ?? $g ) );
 }, 10, 4 );
 
 /**
@@ -714,103 +713,6 @@ function sap_audit_keep_actions( $actions ) {
 		return array( $w[ $y['impact'] ] ?? 2, $w[ $y['priority'] ] ?? 2 ) <=> array( $w[ $x['impact'] ] ?? 2, $w[ $x['priority'] ] ?? 2 );
 	} );
 	return array_slice( $keep, 0, 5 );
-}
-
-/**
- * Turn audit results into proposals.
- */
-function sap_audit_to_proposals( $project, $group, $pages ) {
-	$ctx_of = array( 'content' => 'content_update', 'title_meta' => 'onpage', 'attributes' => 'content_update', 'faq' => 'content_update', 'schema' => 'onpage', 'links' => 'internal_links', 'cta' => 'cro', 'images' => 'onpage', 'merge' => 'content_update', 'noindex' => 'technical' );
-	$labels = array( 'content_update' => 'محتوا', 'onpage' => 'سئو داخلی', 'internal_links' => 'لینک داخلی', 'cro' => 'نرخ تبدیل' );
-	$items  = array();
-	foreach ( $pages as $p ) {
-		$name = sap_page_title( $project['id'], $p['url'] ) ?: sap_short_url( $p['url'], 50 );
-		if ( $p['title'] || $p['meta'] ) {
-			$items[] = array(
-				'key'         => 'tm:' . sap_norm_url( $p['url'] ),
-				'title'       => 'اصلاح تایتل و متای «' . $name . '»',
-				'detail'      => $p['diagnosis'],
-				'deliverable' => trim( ( $p['title'] ? 'تایتل: ' . $p['title'] : '' ) . "\n" . ( $p['meta'] ? 'متا: ' . $p['meta'] : '' ) ),
-				'context'     => 'onpage',
-				'url'         => $p['url'],
-				'priority'    => 'weak' === $p['verdict'] ? 'high' : 'medium',
-				'effort'      => 0.25,
-				'section'     => $group,
-				'kind'        => 'title_meta',
-			);
-		}
-		foreach ( $p['actions'] as $a ) {
-			$a = wp_parse_args( $a, array( 'type' => 'content', 'title' => '', 'detail' => '', 'priority' => 'medium', 'hours' => 1 ) );
-			if ( 'title_meta' === $a['type'] && ( $p['title'] || $p['meta'] ) ) {
-				continue; // Already above with the ready text.
-			}
-			$detail  = trim( implode( "\n", array_filter( array(
-				(string) ( $a['detail'] ?? '' ),
-				! empty( $a['evidence'] ) ? 'شاهد داده: ' . $a['evidence'] : '',
-				! empty( $a['where'] ) ? 'کجا: ' . $a['where'] : '',
-			) ) ) );
-			$items[] = array(
-				'key'      => md5( $p['url'] . '|' . $a['type'] . '|' . $a['title'] ),
-				'title'    => $a['title'] ?: ( $labels[ $ctx_of[ $a['type'] ] ?? 'content_update' ] ?? '' ) . ' «' . $name . '»',
-				'detail'   => $detail . ( $p['diagnosis'] ? "\n\nتشخیص: " . $p['diagnosis'] : '' ),
-				'deliverable' => (string) ( $a['deliverable'] ?? '' ),
-				'context'  => $ctx_of[ $a['type'] ] ?? 'content_update',
-				'url'      => $p['url'],
-				'priority' => 'high' === ( $a['impact'] ?? '' ) ? 'high' : $a['priority'],
-				'effort'   => (float) $a['hours'],
-				'section'  => $group,
-				'kind'     => $a['type'],
-			);
-		}
-		foreach ( $p['keyword_fit'] as $kf ) {
-			$types   = sap_content_types() + array( 'new_page' => 'صفحه جدید' );
-			$items[] = array(
-				'key'      => 'kw:' . sap_kw_key( $kf['keyword'] ?? '' ) . ':' . sap_norm_url( $p['url'] ),
-				'title'    => sprintf( 'هدف‌گیری درست کلمه «%s» (مناسب %s، نه «%s»)', $kf['keyword'] ?? '', $types[ $kf['better'] ?? '' ] ?? 'صفحه دیگر', $name ),
-				'detail'   => (string) ( $kf['why'] ?? '' ) . "\n\nکلمه را از کلمات این صفحه بردارید و به صفحه درست در نقشه کلمات بدهید (یا اگر صفحه درستی نیست، بسازید).",
-				'context'  => 'research',
-				'url'      => $p['url'],
-				'keyword'  => (string) ( $kf['keyword'] ?? '' ),
-				'priority' => 'medium',
-				'effort'   => 0.5,
-				'section'  => $group,
-				'kind'     => 'keyword_fit',
-			);
-		}
-	}
-	return sap_proposals_put( $project, 'audit_' . $group, $items );
-}
-
-/**
- * Convert the old «content» AI stage answer into proposals.
- */
-function sap_content_ai_to_proposals( $project, $pages ) {
-	$items = array();
-	foreach ( $pages as $p ) {
-		$url  = sap_full_url( $project, $p['url'] );
-		$name = sap_page_title( $project['id'], $url ) ?: sap_short_url( $url, 50 );
-		if ( $p['title'] || $p['meta'] ) {
-			$items[] = array( 'key' => 'tm:' . sap_norm_url( $url ), 'title' => 'اصلاح تایتل و متای «' . $name . '»', 'detail' => $p['diagnosis'], 'deliverable' => trim( ( $p['title'] ? 'تایتل: ' . $p['title'] : '' ) . "\n" . ( $p['meta'] ? 'متا: ' . $p['meta'] : '' ) ), 'context' => 'onpage', 'url' => $url, 'priority' => 'medium', 'effort' => 0.25, 'kind' => 'title_meta' );
-		}
-		if ( $p['missing_topics'] || $p['faq'] || $p['actions'] ) {
-			$items[] = array(
-				'key'         => 'upd:' . sap_norm_url( $url ),
-				'title'       => 'به‌روزرسانی محتوای «' . $name . '»',
-				'detail'      => $p['diagnosis'],
-				'deliverable' => implode( "\n", array_filter( array(
-					$p['actions'] ? "اقدامات:\n- " . implode( "\n- ", $p['actions'] ) : '',
-					$p['missing_topics'] ? "موضوعات جاافتاده:\n- " . implode( "\n- ", $p['missing_topics'] ) : '',
-					$p['faq'] ? "FAQ:\n- " . implode( "\n- ", $p['faq'] ) : '',
-				) ) ),
-				'context'     => 'content_update',
-				'url'         => $url,
-				'priority'    => 'medium',
-				'effort'      => 2,
-				'kind'        => 'content',
-			);
-		}
-	}
-	return sap_proposals_put( $project, 'content', $items );
 }
 
 /* ---------------------------------------------------------------------------
@@ -968,7 +870,7 @@ function sap_inventory_write_sheet( $project ) {
 	$types  = sap_content_types();
 	$head   = array( 'نوع', 'عنوان', 'آدرس', 'کلمه اصلی', 'منبع کلمه', 'کلمات فرعی', 'پرنمایش‌ترین کوئری', 'جایگاه', 'کلیک ۲۸ روز', 'نمایش ۲۸ روز', 'تعداد کلمات', 'امتیاز', 'مشکلات', 'noindex', 'آخرین بروزرسانی' );
 	$values = array( $head );
-	$src    = array( 'map' => 'نقشه کلمات', 'seo' => 'افزونه سئو' );
+	$src    = array( 'map' => 'نقشه محتوایی', 'seo' => 'افزونه سئو' );
 	foreach ( sap_content_inventory( $project ) as $rows ) {
 		foreach ( $rows as $r ) {
 			if ( count( $values ) > 6000 ) {

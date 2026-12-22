@@ -150,7 +150,6 @@ function sap_auto_apply( $project, $token, $edits = array(), $source = 'user' ) 
 	);
 	$task_id = sap_task_save( array(
 		'project_id' => $project['id'],
-		'finding_id' => (int) ( $pv['finding_id'] ?? 0 ),
 		'title'      => $pv['label'],
 		'notes'      => $pv['detail'],
 		'context'    => $types[ $pv['type'] ][2] ?? 'onpage',
@@ -168,9 +167,6 @@ function sap_auto_apply( $project, $token, $edits = array(), $source = 'user' ) 
 	sap_auto_log_save( $project['id'], $log );
 	delete_transient( 'sap_auto_prev_' . $project['id'] . '_' . sanitize_key( $token ) );
 	delete_transient( 'sap_sd_' . md5( $project['id'] . '|' . sap_norm_url( $pv['url'] ) ) );
-	if ( ! empty( $pv['finding_id'] ) && ! empty( $pv['finding_done'] ) ) {
-		sap_finding_set_status( (int) $pv['finding_id'], 'done', $task_id );
-	}
 	$msg    = $pv['done_msg'] ?? 'روی سایت اعمال شد و در لاگ اقدامات ثبت شد؛ از بخش «تغییرات اعمال‌شده» قابل برگشت است.';
 	$purged = (array) ( $res['purged'] ?? array() );
 	$msg   .= $purged ? ' درخواست پاک کردن کش این صفحه به ' . implode( '، ', $purged ) . ' داده شد.' : '';
@@ -384,7 +380,7 @@ function sap_link_sentence( $text, $offset, $length ) {
  *
  * @return array|WP_Error preview
  */
-function sap_link_insert_plan( $project, $source, $target, $anchor, $finding_id = 0, $allow_ai = true ) {
+function sap_link_insert_plan( $project, $source, $target, $anchor, $allow_ai = true ) {
 	$ok = sap_auto_ready( $project );
 	if ( is_wp_error( $ok ) ) {
 		return $ok;
@@ -468,7 +464,7 @@ function sap_link_insert_plan( $project, $source, $target, $anchor, $finding_id 
 			'مرتبط‌ترین بند را انتخاب کن. اگر جمله‌ای هست که با کمترین تغییر می‌تواند عبارت انکر را داشته باشد، mode=rewrite: sentence را حرف به حرف از متن کپی کن و new_sentence همان جمله با حداقل تغییر و حاوی عبارت انکر باشد (معنی و لحن حفظ شود).',
 			'اگر هیچ جمله‌ای مناسب نیست، mode=append: یک جمله کوتاه و مفید که عبارت انکر را دارد بنویس تا به انتهای آن بند اضافه شود. هرگز تیتر یا اطلاعات نادرست نساز.',
 		) );
-		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( array( 'anchor' => $anchor, 'target' => array( 'title' => $tname, 'url' => rawurldecode( $target ) ), 'source_title' => $obj['title'], 'paragraphs' => $cands ), JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'assist', 'max_tokens' => 900, 'effort' => 'low' ) );
+		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( array( 'anchor' => $anchor, 'target' => array( 'title' => $tname, 'url' => rawurldecode( $target ) ), 'source_title' => $obj['title'], 'paragraphs' => $cands ), JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'auto', 'max_tokens' => 900, 'effort' => 'low' ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -529,7 +525,6 @@ function sap_link_insert_plan( $project, $source, $target, $anchor, $finding_id 
 		'label'       => 'لینک داخلی «' . $anchor . '» از «' . $sname . '» به «' . $tname . '»',
 		'detail'      => sprintf( "مبدأ: %s\nمقصد: %s\nانکر: «%s»\nروش: %s\nجمله: %s", rawurldecode( $source ), rawurldecode( $target ), $anchor, $methods[ $method ], str_replace( array( '[[', ']]' ), '', $after ) ),
 		'key'         => 'link:' . md5( sap_norm_url( $source ) . '|' . sap_norm_url( $target ) ),
-		'finding_id'  => (int) $finding_id,
 		'done_msg'    => 'لینک در جمله مشخص‌شده روی سایت درج شد و در لاگ ثبت شد.',
 	);
 	return array(
@@ -546,7 +541,9 @@ function sap_link_insert_plan( $project, $source, $target, $anchor, $finding_id 
 }
 
 /**
- * Open link suggestions of the project as rows {finding_id, i, source, target, anchor, placement, done}.
+ * Internal links suggested by the AI analysis (dataset «ai_links», checked by
+ * sap_links_clean) as rows {source, target, anchor, placement, reason, done}.
+ * Links whose pages died or that were added since are left out.
  */
 function sap_link_queue( $project ) {
 	$done = array();
@@ -556,24 +553,25 @@ function sap_link_queue( $project ) {
 		}
 	}
 	$rows = array();
-	foreach ( array_merge( sap_findings( $project['id'], array( 'status' => 'open' ) ), sap_findings( $project['id'], array( 'status' => 'planned' ) ) ) as $f ) {
-		foreach ( (array) ( $f['evidence']['meta']['links'] ?? array() ) as $i => $l ) {
-			if ( empty( $l['url'] ) || empty( $l['anchor'] ) ) {
-				continue;
-			}
-			$key    = 'link:' . md5( sap_norm_url( sap_full_url( $project, $l['url'] ) ) . '|' . sap_norm_url( sap_full_url( $project, $f['url'] ) ) );
-			$rows[] = array(
-				'finding_id' => $f['id'],
-				'i'          => $i,
-				'source'     => sap_full_url( $project, $l['url'] ),
-				'source_t'   => (string) ( $l['page'] ?? '' ),
-				'target'     => sap_full_url( $project, $f['url'] ),
-				'anchor'     => (string) $l['anchor'],
-				'placement'  => (string) ( $l['placement'] ?? '' ),
-				'done'       => $done[ $key ] ?? null,
-			);
+	foreach ( (array) ( sap_dataset_payload( $project['id'], 'ai_links' )['links'] ?? array() ) as $l ) {
+		$src = sap_full_url( $project, (string) $l['source_url'] );
+		$dst = sap_full_url( $project, (string) $l['target_url'] );
+		$key = 'link:' . md5( sap_norm_url( $src ) . '|' . sap_norm_url( $dst ) );
+		if ( '' === (string) $l['anchor'] || ( empty( $done[ $key ] ) && ! ( sap_link_ok( $project['id'], $src ) && sap_link_ok( $project['id'], $dst ) ) ) ) {
+			continue;
 		}
+		$rows[] = array(
+			'source'    => $src,
+			'target'    => $dst,
+			'anchor'    => (string) $l['anchor'],
+			'placement' => (string) ( $l['placement'] ?? '' ),
+			'reason'    => (string) ( $l['reason'] ?? '' ),
+			'done'      => $done[ $key ] ?? null,
+		);
 	}
+	usort( $rows, function ( $a, $b ) {
+		return ( $a['done'] ? 1 : 0 ) <=> ( $b['done'] ? 1 : 0 );
+	} );
 	return $rows;
 }
 
@@ -699,6 +697,77 @@ function sap_schema_validate( $b ) {
 			break;
 	}
 	return array( 'errors' => $e, 'warnings' => $w );
+}
+
+/**
+ * The parts of the structured data that need reading the page: a factual
+ * description, the topics (about / mentions / keywords) and which question
+ * headings are a real FAQ. Prices, stock, ratings and dates always stay the
+ * site's own data. Without AI, or when it fails, the rules' output is kept.
+ *
+ * @param array $cands Blocks by type (changed in place).
+ * @return bool Did the AI improve them?
+ */
+function sap_schema_ai( $project, &$cands, $facts ) {
+	if ( ! sap_ai_connected() || mb_strlen( $facts['text'] ) < 200 ) {
+		return false;
+	}
+	$main = array_values( array_intersect( array( 'Product', 'BlogPosting', 'CollectionPage' ), array_keys( $cands ) ) )[0] ?? '';
+	$faq  = (array) ( $cands['FAQPage']['mainEntity'] ?? array() );
+	if ( '' === $main && ! $faq ) {
+		return false;
+	}
+	$list   = array( 'type' => 'array', 'items' => array( 'type' => 'string' ) );
+	$schema = sap_ai_obj( array(
+		'description' => array( 'type' => 'string', 'description' => 'توصیف واقعی صفحه، ۱۲۰ تا ۲۵۰ کاراکتر، بدون شعار' ),
+		'about'       => $list + array( 'description' => 'موجودیت اصلی صفحه؛ ۱ تا ۳ مورد' ),
+		'mentions'    => $list + array( 'description' => 'موجودیت‌های مهم دیگری که در متن آمده؛ حداکثر ۶' ),
+		'faq'         => array( 'type' => 'array', 'items' => array( 'type' => 'integer' ), 'description' => 'شماره i سوال‌هایی که واقعاً پرسش و پاسخ کاربر هستند' ),
+	) );
+	$task = implode( "\n", array(
+		'متخصص داده ساختاریافته (schema.org) هستی. برای این صفحه بخش‌هایی را بنویس که از داده وردپرس درنمی‌آید.',
+		'- فقط از متن همین صفحه استفاده کن؛ چیزی که در متن نیست (قیمت، گارانتی، ویژگی، امتیاز) ننویس.',
+		'- about و mentions نام موجودیت‌هاست (محصول، برند، مفهوم، مکان)، نه جمله و نه عبارت جستجو.',
+		'- در faq فقط شماره سوال‌هایی را بده که پاسخ کامل و مستقل دارند؛ تیتر عادی مقاله که شکل سوال دارد FAQ نیست.',
+	) );
+	$input = $facts + array( 'schema_type' => $main, 'questions' => array_map( function ( $q, $i ) {
+		return array( 'i' => $i, 'q' => $q['name'], 'a' => mb_substr( $q['acceptedAnswer']['text'], 0, 300 ) );
+	}, $faq, array_keys( $faq ) ) );
+	$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'auto', 'max_tokens' => 1200, 'effort' => 'low', 'timeout' => 90 ) );
+	if ( is_wp_error( $res ) ) {
+		return false;
+	}
+	$names = function ( $v, $n ) {
+		return array_slice( array_values( array_unique( array_filter( array_map( function ( $x ) {
+			return is_scalar( $x ) ? mb_substr( trim( wp_strip_all_tags( (string) $x ) ), 0, 80 ) : '';
+		}, (array) $v ), 'strlen' ) ) ), 0, $n );
+	};
+	if ( '' !== $main ) {
+		$desc = trim( wp_strip_all_tags( is_scalar( $res['description'] ?? '' ) ? (string) $res['description'] : '' ) );
+		if ( mb_strlen( $desc ) >= 60 ) {
+			$cands[ $main ]['description'] = mb_substr( $desc, 0, 300 );
+		}
+		// schema.org allows about / mentions on CreativeWork types only (not on Product).
+		if ( 'Product' !== $main ) {
+			foreach ( array( 'about' => 3, 'mentions' => 6 ) as $prop => $max ) {
+				$list = $names( $res[ $prop ] ?? array(), $max );
+				if ( $list ) {
+					$cands[ $main ][ $prop ] = array_map( function ( $x ) {
+						return array( '@type' => 'Thing', 'name' => $x );
+					}, $list );
+				}
+			}
+		}
+	}
+	if ( $faq ) {
+		$keep = array_values( array_intersect_key( $faq, array_flip( array_map( 'intval', array_filter( (array) ( $res['faq'] ?? array() ), 'is_numeric' ) ) ) ) );
+		if ( count( $keep ) >= 2 ) {
+			$cands['FAQPage']['mainEntity'] = $keep;
+		} else {
+			unset( $cands['FAQPage'] ); // Question-shaped headings, not a FAQ.
+		}
+	}
+	return true;
 }
 
 /**
@@ -892,6 +961,7 @@ function sap_schema_plan( $project, $url ) {
 		);
 		$why['FAQPage'] = sprintf( '%s سوال و جواب از متن صفحه پیدا شد؛ برای فهم بهتر در جستجوی هوش مصنوعی (GEO). گوگل ریچ‌ریزالت FAQ را فقط برای سایت‌های دولتی و سلامت نشان می‌دهد.', sap_num( count( $faq ) ) );
 	}
+	$by_ai  = sap_schema_ai( $project, $cands, array( 'nature' => $nature, 'title' => $title, 'text' => mb_substr( $text, 0, 5000 ), 'keyword' => (string) ( sap_keymap( $project['id'] )[ sap_norm_url( $page ) ]['primary_kw'] ?? '' ) ) );
 	$blocks = array();
 	foreach ( $cands as $type => $b ) {
 		$b      = array( '@context' => 'https://schema.org' ) + $b;
@@ -935,6 +1005,7 @@ function sap_schema_plan( $project, $url ) {
 		'blocks'  => $blocks,
 		'other'   => $other,
 		'ours'    => $ours,
+		'by_ai'   => $by_ai ? sap_ai_model_for( 'auto' ) : '',
 		'editor'  => (string) $obj['editor'],
 		'test'    => 'https://search.google.com/test/rich-results?url=' . rawurlencode( $page ),
 	);
@@ -1052,7 +1123,7 @@ function sap_alt_plan( $project, $url, $all = false ) {
 				return array( 'i' => $x['i'], 'where' => $x['where'], 'file' => $x['file'], 'heading' => $x['heading'], 'current_alt' => $x['old'] );
 			}, $todo ),
 		);
-		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'assist', 'max_tokens' => 1500, 'effort' => 'low' ) );
+		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'auto', 'max_tokens' => 1500, 'effort' => 'low' ) );
 		if ( ! is_wp_error( $res ) ) {
 			foreach ( (array) ( $res['items'] ?? array() ) as $it ) {
 				$a = trim( wp_strip_all_tags( (string) ( $it['alt'] ?? '' ) ) );
@@ -1226,7 +1297,7 @@ function sap_attr_set_suggest( $project, $cat_id ) {
 	$input  = array( 'category' => $cat['name'], 'sample_products' => $titles, 'existing_global_attributes' => array_map( function ( $a ) {
 		return array( 'name' => $a['name'], 'slug' => $a['slug'], 'values' => array_slice( (array) $a['terms'], 0, 30 ) );
 	}, (array) $site['attributes'] ) );
-	$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'assist', 'max_tokens' => 2000, 'effort' => 'low' ) );
+	$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'auto', 'max_tokens' => 2000, 'effort' => 'low' ) );
 	if ( is_wp_error( $res ) ) {
 		return $res;
 	}
@@ -1279,7 +1350,7 @@ function sap_attr_extract( $project, $url, $cat_id, $description = '' ) {
 		$input  = array( 'product' => html_entity_decode( (string) $obj['title'], ENT_QUOTES, 'UTF-8' ), 'description' => $text, 'attributes' => array_map( function ( $a ) {
 			return array( 'name' => $a['name'], 'values' => $a['values'] );
 		}, $set['attrs'] ) );
-		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'assist', 'max_tokens' => 1500, 'effort' => 'low' ) );
+		$res = sap_ai_request( sap_ai_system_prompt(), $task . "\n\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE ), $schema, array( 'purpose' => 'auto', 'max_tokens' => 1500, 'effort' => 'low' ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
