@@ -92,6 +92,10 @@ function sap_days_late( $date ) {
  * @return array|WP_Error
  */
 function sap_task_submit( $task, $result, $spent = null, $attachments = null, $force = '' ) {
+	$link = sap_pub_gate( $task, $result );
+	if ( $link ) {
+		return $link;
+	}
 	// A work standard on the task: not closed until it is complete (a manager may, with a reason).
 	$gate = sap_work_gate( $task );
 	if ( '' !== $gate ) {

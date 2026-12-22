@@ -280,26 +280,6 @@ function sap_track_stale( $r, $line ) {
 }
 
 /**
- * A finished task finishes its calendar item: an update is done; an article is
- * published when the task carries the published link.
- */
-add_action( 'sap_task_saved', function ( $before, $after ) {
-	if ( ! $after || 'done' !== $after['status'] || ( $before && 'done' === $before['status'] ) ) {
-		return;
-	}
-	global $wpdb;
-	$uid = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . sap_table( 'updates' ) . " WHERE task_id = %d AND status <> 'done'", $after['id'] ) ); // phpcs:ignore
-	if ( $uid ) {
-		sap_update_save( array( 'status' => 'done' ), $uid );
-	}
-	$iid = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . sap_table( 'ideas' ) . " WHERE task_id = %d AND status = 'scheduled'", $after['id'] ) ); // phpcs:ignore
-	if ( $iid && preg_match( '#https?://\S+#u', (string) $after['result'] . ' ' . (string) $after['url'], $m ) ) {
-		sap_idea_save( array( 'status' => 'published', 'published_url' => esc_url_raw( rtrim( $m[0], '.,)،' ) ) ), $iid );
-		sap_track_published( $after['project_id'], $iid );
-	}
-}, 10, 2 );
-
-/**
  * Once a day (after the daily-check hour): measure this and last period's items.
  */
 add_action( 'sap_hourly', function () {

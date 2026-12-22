@@ -58,7 +58,13 @@ $udone    = count( array_filter( $updates, function ( $u ) {
 	return 'done' === $u['status'];
 } ) );
 // The tasks of every row in one query (each row shows its person and status).
-$row_tasks = sap_tasks_by_ids( array_merge( array_column( $items, 'task_id' ), array_column( $updates, 'task_id' ) ) );
+$row_tasks = sap_tasks_by_ids( array_merge( array_column( $items, 'task_id' ), array_column( $updates, 'task_id' ), array_column( $items, 'pub_task_id' ), array_column( $updates, 'pub_task_id' ) ) );
+$stage     = function ( $kind, $row ) use ( $row_tasks ) {
+	return sap_item_stage( $kind, $row, $row_tasks[ $row['task_id'] ] ?? null );
+};
+$ready     = count( array_filter( $items, function ( $i ) use ( $stage ) {
+	return 'آماده انتشار' === $stage( 'idea', $i )[0];
+} ) );
 // One editable cell: shown text, the raw value to edit and how to edit it.
 $cell     = function ( $field, $value, $shown = null, $type = 'text', $attrs = '' ) {
 	$shown = null === $shown ? esc_html( (string) $value ) : $shown;
@@ -73,34 +79,29 @@ $cell     = function ( $field, $value, $shown = null, $type = 'text', $attrs = '
 	);
 };
 $dead_links = 0;
-$links_html = function ( $links ) use ( $pid, &$dead_links ) {
-	if ( ! $links ) {
-		return '';
-	}
-	$out = '<ul class="sap-sc-links">';
-	foreach ( array_slice( (array) $links, 0, 5 ) as $l ) {
-		// A link to a pruned / redirected page is flagged so the anchor gets fixed.
-		$tg   = sap_link_target( $pid, (string) $l['url'] );
-		$flag = '';
-		if ( 'ok' !== $tg['state'] ) {
-			++$dead_links;
-			$flag = '<em class="sap-sc-dead" title="' . esc_attr( $tg['why'] . ( 'moved' === $tg['state'] ? ' → ' . rawurldecode( $tg['url'] ) : '' ) ) . '">' . ( 'moved' === $tg['state'] ? 'ریدایرکت شده' : 'صفحه حذف شده' ) . '</em>';
-		}
-		$out .= '<li class="' . ( $flag ? 'is-dead' : '' ) . '"><bdi dir="ltr">' . esc_html( sap_short_url( (string) $l['url'], 34 ) ) . '</bdi>' . ( '' !== (string) ( $l['anchor'] ?? '' ) ? '<span>«' . esc_html( $l['anchor'] ) . '»</span>' : '' ) . $flag . '</li>';
-	}
-	return $out . ( count( $links ) > 5 ? '<li class="sap-muted">+' . esc_html( sap_num( count( $links ) - 5 ) ) . '</li>' : '' ) . '</ul>';
+// A published row shows the links its page really has; a planned one the links to put in it.
+$links_cell = function ( $kind, $row ) use ( $cell, &$dead_links ) {
+	$live = sap_item_links_data( $kind, $row );
+	$cell( 'links', sap_cplan_links_text( $row['links'] ), sap_item_links_html( $kind, $row, $dead_links ), 'links',
+		null === $live ? '' : 'data-live="' . esc_attr( wp_json_encode( $live, JSON_UNESCAPED_UNICODE ) ) . '"' . ( sap_item_links_due( $kind, $row ) ? ' data-links-due' : '' ) );
 };
-// Who does the row and where its task stands: the same task as the action plan.
+// Who writes the row, where that task stands and who publishes: the same tasks as the action plan.
 $tusers   = sap_team_users();
 $tflow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال انجام', 'waiting' => 'در انتظار', 'done' => 'انجام شد' );
-$task_ctl = function ( $tid ) use ( $tusers, $tflow, $row_tasks ) {
-	$t  = $row_tasks[ (int) $tid ] ?? null;
+$pub_def  = $c['people']['publish'];
+$task_ctl = function ( $kind, $row ) use ( $tusers, $tflow, $row_tasks, $pub_def ) {
+	$t    = $row_tasks[ $row['task_id'] ] ?? null;
+	$p    = $row_tasks[ $row['pub_task_id'] ] ?? null;
+	$live = sap_item_is_live( $kind, $row );
+	$none = $live ? 'نامشخص' : ( $pub_def ? sap_user_name( $pub_def ) . ' (پیش‌فرض)' : 'هر کس منتشر کرد' );
 	$st = $t ? $t['status'] : '';
 	ob_start();
 	?>
 	<td class="sap-sc is-task<?php echo $t ? '' : ' is-notask'; ?>" data-sap-tk-cell>
-		<label class="sap-tk"><span class="screen-reader-text">مسئول</span><select data-sap-tk="task_assignee"><option value="0"><?php echo $t ? 'بدون مسئول' : 'انتخاب مسئول…'; ?></option><?php foreach ( $tusers as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $t ? (int) $t['assignee'] : -1, (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
-		<label class="sap-tk is-st is-<?php echo esc_attr( $st ?: 'none' ); ?>"><span class="screen-reader-text">وضعیت کار</span><select data-sap-tk="task_status"><?php if ( ! $t ) : ?><option value="" selected>بدون کار در اکشن پلن</option><?php endif; ?><?php if ( $t && ! isset( $tflow[ $st ] ) ) : ?><option value="<?php echo esc_attr( $st ); ?>" selected><?php echo esc_html( sap_task_statuses()[ $st ] ?? $st ); ?></option><?php endif; ?><?php foreach ( $tflow as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $st, $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></label>
+		<label class="sap-tk"><span>نویسنده</span><select data-sap-tk="task_assignee"><option value="0"><?php echo $t ? 'بدون نویسنده' : 'انتخاب…'; ?></option><?php foreach ( $tusers as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $t ? (int) $t['assignee'] : -1, (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
+		<label class="sap-tk is-st is-<?php echo esc_attr( $st ?: 'none' ); ?>"><span>کار نوشتن</span><select data-sap-tk="task_status"><?php if ( ! $t ) : ?><option value="" selected>بدون کار در اکشن پلن</option><?php endif; ?><?php if ( $t && ! isset( $tflow[ $st ] ) ) : ?><option value="<?php echo esc_attr( $st ); ?>" selected><?php echo esc_html( sap_task_statuses()[ $st ] ?? $st ); ?></option><?php endif; ?><?php foreach ( $tflow as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $st, $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></label>
+		<label class="sap-tk"><span>منتشرکننده</span><select data-sap-tk="publisher"<?php echo $row['publisher'] ? '' : ' class="is-def"'; ?>><option value="0"><?php echo esc_html( $none ); ?></option><?php foreach ( $tusers as $u ) : ?><option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $row['publisher'], (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option><?php endforeach; ?></select></label>
+		<?php if ( $p && ! in_array( $p['status'], array( 'done', 'dropped' ), true ) ) : ?><small class="sap-sc-hint"><?php echo esc_html( $live ? ( 'review' === $p['status'] ? 'کار انتشار منتظر تأیید است' : 'چک‌لیست انتشار هنوز باز است' ) : 'کار انتشار: ' . ( sap_task_statuses()[ $p['status'] ] ?? '' ) ); ?></small><?php endif; ?>
 	</td>
 	<?php
 	return ob_get_clean();
@@ -136,7 +137,7 @@ $jd       = function ( $ymd ) {
 				<p class="sap-muted">بعد از تأیید شما، یک گوگل شیت با این تب‌ها در حساب گوگل متصل ساخته و به پروژه وصل می‌شود و از این به بعد خودکار بروز می‌ماند:</p>
 				<ul class="sap-tab-list">
 					<li><b>Blog</b> — تقویم ماه جاری با ساختار شما: یک بخش محتوای جدید (Main Idea، KP، Title، پنج لینک خروجی، Content Source، Status و Link) و یک بخش آپدیت محتوا؛ کارهای ناتمام ماه قبل با برچسب «از آبان»</li>
-					<li><b>آرشیو محتوا</b> — همه ماه‌های گذشته: چه منتشر یا آپدیت شد، مسئول، تاریخ و نتیجه (نمایش، کلیک، رتبه)؛ فقط برای دیدن</li>
+					<li><b>آرشیو محتوا</b> — همه ماه‌های گذشته: چه منتشر یا آپدیت شد، نویسنده و منتشرکننده، تاریخ و نتیجه (نمایش، کلیک، رتبه)؛ فقط برای دیدن</li>
 					<li><b>آپدیت محتوا</b> — فهرست همه آپدیت‌ها با رتبه و کلیک قبل و نتیجه بعد؛ فقط برای دیدن</li>
 					<li><b>B keyword</b> — خوشه کلمات هر مقاله با حجم جستجو و جمع</li>
 					<li><b>کلاسترینگ</b> — ساخته‌شده از نقشه محتوایی (کلمه اصلی هر صفحه = پیلار)</li>
@@ -167,7 +168,7 @@ $jd       = function ( $ymd ) {
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'ideas' ) . '#slots' ); ?>" class="is-new <?php echo $c['content_new'] && $own_new >= $c['content_new'] ? 'is-ok' : ''; ?>">
 			<span>محتوای جدید</span>
 			<b><?php echo esc_html( sap_num( $own_new ) ); ?><?php echo $c['content_new'] ? '<small> / ' . esc_html( sap_num( $c['content_new'] ) ) . '</small>' : ''; ?></b>
-			<small><?php echo esc_html( sprintf( '%s منتشر شده', sap_num( $pub ) ) ); ?><?php echo $c['content_new'] && $own_new < $c['content_new'] ? ' · ' . esc_html( sap_num( $c['content_new'] - $own_new ) ) . ' مورد مشخص نشده' : ''; ?><?php echo count( $items ) > $own_new ? ' · +' . esc_html( sap_num( count( $items ) - $own_new ) ) . ' از ماه قبل' : ''; ?></small>
+			<small><?php echo esc_html( sprintf( '%s منتشر شده', sap_num( $pub ) ) . ( $ready ? ' · ' . sap_num( $ready ) . ' آماده انتشار' : '' ) ); ?><?php echo $c['content_new'] && $own_new < $c['content_new'] ? ' · ' . esc_html( sap_num( $c['content_new'] - $own_new ) ) . ' مورد مشخص نشده' : ''; ?><?php echo count( $items ) > $own_new ? ' · +' . esc_html( sap_num( count( $items ) - $own_new ) ) . ' از ماه قبل' : ''; ?></small>
 		</a>
 		<a href="<?php echo esc_url( sap_project_url( $pid, 'updates' ) . '#slots' ); ?>" class="is-upd <?php echo $c['content_upd'] && $own_upd >= $c['content_upd'] ? 'is-ok' : ''; ?>">
 			<span>آپدیت محتوا</span>
@@ -176,6 +177,20 @@ $jd       = function ( $ymd ) {
 		</a>
 	</div>
 </section>
+
+<?php
+$foreign  = (array) get_option( 'sap_blog_foreign_' . $pid, array() );
+$restored = (array) get_option( 'sap_restored_' . $pid, array() );
+$recent   = function ( $x ) {
+	return ! empty( $x['at'] ) && strtotime( $x['at'] ) > strtotime( sap_now() ) - WEEK_IN_SECONDS;
+};
+?>
+<?php if ( $recent( $foreign ) ) : ?>
+	<p class="sap-alert is-warn sap-small"><span><b>یک نصب دیگر سکان هم روی همین گوگل شیت می‌نویسد</b><?php echo ! empty( $foreign['host'] ) ? ' (<bdi dir="ltr">' . esc_html( $foreign['host'] ) . '</bdi>)' : ''; ?>. داده‌های این پنل حفظ شد. اتصال شیت را در آن نصب قطع کنید تا دو نسخه روی هم ننویسند.</span></p>
+<?php endif; ?>
+<?php if ( $recent( $restored ) ) : ?>
+	<p class="sap-alert is-info sap-small"><span><?php echo esc_html( sprintf( '%s ردیف که قبلاً به‌اشتباه از «منتشر شد» برگشته بود دوباره منتشرشده ثبت شد. اگر جلوی ردیفی «لینک انتشار ثبت نشده» می‌بینید، لینکش را یک بار دیگر بگذارید.', sap_num( $restored['n'] ) ) ); ?></span></p>
+<?php endif; ?>
 
 <section class="sap-panel sap-ledger-panel" data-sap-sheet data-project="<?php echo esc_attr( $pid ); ?>">
 	<div class="sap-ledger-bar">
@@ -186,7 +201,7 @@ $jd       = function ( $ymd ) {
 				<?php if ( $groups[ $g ] ) : ?><button type="button" data-k="u-<?php echo esc_attr( $g ); ?>">آپدیت <?php echo esc_html( $kinds[ $g ] ); ?> <em><?php echo esc_html( sap_num( count( $groups[ $g ] ) ) ); ?></em></button><?php endif; ?>
 			<?php endforeach; ?>
 		</div>
-		<p class="sap-small sap-muted">روی هر خانه کلیک کنید تا ویرایش شود؛ Enter ذخیره، Esc انصراف. مسئول و وضعیت کار همان‌جا در اکشن پلن هم ثبت می‌شود.</p>
+		<p class="sap-small sap-muted">روی هر خانه کلیک کنید تا ویرایش شود؛ Enter ذخیره، Esc انصراف. هر کس لینک را بگذارد یا «منتشر شد» بزند، منتشرکننده همان ردیف می‌شود.</p>
 	</div>
 	<?php if ( ! $items && ! $updates ) : ?>
 		<div class="sap-empty"><p>این ماه هنوز ردیفی ندارد. صفحه‌های آپدیت را در <a href="<?php echo esc_url( sap_project_url( $pid, 'updates' ) . '#slots' ); ?>">آپدیت محتوا</a> و کلمات محتوای جدید را در <a href="<?php echo esc_url( sap_project_url( $pid, 'ideas' ) . '#slots' ); ?>">ایده‌های محتوا</a> مشخص کنید.</p></div>
@@ -207,7 +222,7 @@ $jd       = function ( $ymd ) {
 					<th scope="col">تاریخ انتشار / انجام</th>
 					<th scope="col">قبل از آپدیت<small>رتبه · کلیک ۲۸ روز</small></th>
 					<th scope="col">نتیجه</th>
-					<th scope="col">مسئول و وضعیت کار<small>همان کار اکشن پلن</small></th>
+					<th scope="col">نویسنده و منتشرکننده<small>همان کارهای اکشن پلن</small></th>
 					<th scope="col"><span class="screen-reader-text">کارها</span></th>
 				</tr>
 			</thead>
@@ -215,21 +230,20 @@ $jd       = function ( $ymd ) {
 			<tbody data-k="new">
 				<tr class="sap-ledger-group is-new"><th colspan="13" scope="rowgroup"><span>محتوای جدید <em><?php echo esc_html( sap_num( count( $items ) ) . ' مقاله · ' . sap_num( $pub ) . ' منتشر شده' ); ?></em></span></th></tr>
 				<?php foreach ( $items as $n => $it ) : ?>
-					<?php $res = sap_track_line( $track[ 'i' . $it['id'] ] ?? null, 'new' ); $sec = sap_idea_secondary( $it ); $is_pub = 'published' === $it['status']; ?>
+					<?php $res = sap_track_line( $track[ 'i' . $it['id'] ] ?? null, 'new' ); $sec = sap_idea_secondary( $it ); $is_pub = 'published' === $it['status']; $stg = $stage( 'idea', $it ); ?>
 					<tr class="sap-sr is-new<?php echo $is_pub ? ' is-done' : ''; ?>" data-kind="idea" data-id="<?php echo esc_attr( $it['id'] ); ?>" data-sap-idea="<?php echo esc_attr( $it['id'] ); ?>">
 						<th scope="row" class="sap-sc-type"><span class="sap-tag is-new">جدید</span><?php if ( '' !== $it['carried_from'] ) : ?><span class="sap-tag is-carried" title="ناتمام ماه قبل؛ جزو تعهد این ماه حساب نمی‌شود"><?php echo esc_html( sap_item_carried_label( $it ) ); ?></span><?php endif; ?><small><?php echo esc_html( sap_num( $n + 1 ) ); ?><?php echo $it['planned_date'] ? ' · برنامه ' . esc_html( sap_jdate( $it['planned_date'], 'day' ) ) : ''; ?></small></th>
 						<?php $cell( 'keyword', $it['keyword'], '<b>' . esc_html( $it['keyword'] ) . '</b>' . ( $it['kp'] ? ' <small class="sap-muted">KP ' . esc_html( sap_num( $it['kp'] ) ) . '</small>' : '' ) . ( $sec ? '<small class="sap-sc-sub">' . esc_html( implode( '، ', array_slice( array_column( $sec, 0 ), 0, 4 ) ) ) . '</small>' : '' ) ); ?>
 						<?php $cell( 'title', $it['title'] ); ?>
 						<?php $cell( 'brief', $it['brief'], esc_html( mb_strimwidth( (string) $it['brief'], 0, 150, '…' ) ), 'long' ); ?>
-						<?php $cell( 'links', sap_cplan_links_text( $it['links'] ), $links_html( $it['links'] ), 'links' ); ?>
+						<?php $links_cell( 'idea', $it ); ?>
 						<?php $cell( 'source_note', $it['source_note'], esc_html( mb_strimwidth( (string) $it['source_note'], 0, 60, '…' ) ) ); ?>
-						<?php $cell( 'status', $is_pub ? 'published' : 'scheduled', '<span class="sap-chip ' . ( $is_pub ? 'is-good' : '' ) . '">' . ( $is_pub ? 'منتشر شد' : 'در تقویم' ) . '</span>', 'select', 'data-opts="' . esc_attr( wp_json_encode( array( 'scheduled' => 'در تقویم', 'published' => 'منتشر شد' ), JSON_UNESCAPED_UNICODE ) ) . '"' ); ?>
+						<?php $cell( 'status', $is_pub ? 'published' : 'scheduled', '<span class="sap-chip ' . $stg[1] . '">' . esc_html( $stg[0] ) . '</span>', 'select', 'data-opts="' . esc_attr( wp_json_encode( array( 'scheduled' => 'منتشر نشده', 'published' => 'منتشر شد' ), JSON_UNESCAPED_UNICODE ) ) . '"' ); ?>
 						<?php $cell( 'published_url', rawurldecode( $it['published_url'] ), $it['published_url'] ? '<bdi dir="ltr" class="sap-sc-url">' . esc_html( sap_short_url( $it['published_url'], 30 ) ) . '</bdi>' : '', 'url' ); ?>
 						<?php $cell( 'published_at', $jd( $it['published_at'] ), $it['published_at'] ? esc_html( $jd( $it['published_at'] ) ) : ( $is_pub ? '<span class="sap-sc-warn">تاریخ ثبت نشده</span>' : '' ), 'date' ); ?>
 						<td class="sap-sc is-ro"><span class="sap-muted sap-small">محتوای جدید</span></td>
-						<?php $it_t = $row_tasks[ (int) $it['task_id'] ] ?? null; ?>
-						<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"<?php echo ! empty( $res['detail'] ) ? ' title="' . esc_attr( $res['detail'] ) . '"' : ''; ?>><?php echo esc_html( $res['text'] ); ?></span><?php elseif ( ( $is_pub || ( $it_t && 'done' === $it_t['status'] ) ) && ! $it['published_url'] ) : ?><span class="sap-sc-warn" title="بدون لینک، نتیجه این مقاله سنجیده نمی‌شود و در آرشیو هم بی‌لینک می‌ماند">لینک انتشار ثبت نشده</span><?php else : ?><span class="sap-muted sap-small">بعد از انتشار</span><?php endif; ?></td>
-						<?php echo $task_ctl( $it['task_id'] ); // phpcs:ignore ?>
+						<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"<?php echo ! empty( $res['detail'] ) ? ' title="' . esc_attr( $res['detail'] ) . '"' : ''; ?>><?php echo esc_html( $res['text'] ); ?></span><?php elseif ( $is_pub && ! $it['published_url'] ) : ?><span class="sap-sc-warn" title="بدون لینک، نتیجه این مقاله سنجیده نمی‌شود و در آرشیو هم بی‌لینک می‌ماند">لینک انتشار ثبت نشده</span><?php else : ?><span class="sap-muted sap-small">بعد از انتشار</span><?php endif; ?></td>
+						<?php echo $task_ctl( 'idea', $it ); // phpcs:ignore ?>
 						<td class="sap-sc-act">
 							<button type="button" class="sap-icon-btn" data-sap-sr-more aria-expanded="false" title="جزئیات"><?php echo sap_icon( 'list', 14 ); // phpcs:ignore ?></button>
 														<button type="button" class="sap-icon-btn" data-sap-idea-do="unschedule" title="خارج کردن از تقویم"><?php echo sap_icon( 'x', 14 ); // phpcs:ignore ?></button>
@@ -257,17 +271,17 @@ $jd       = function ( $ymd ) {
 						$sc   = (array) ( $b['site_change'] ?? array() );
 						$done = 'done' === $u['status'];
 						$opts = sap_update_statuses();
-						$stc  = $done ? 'is-good' : ( 'in_progress' === $u['status'] ? 'is-warn' : '' );
+						$stg  = $stage( 'update', $u );
 						?>
 						<tr class="sap-sr is-upd is-<?php echo esc_attr( $g ); ?><?php echo $done ? ' is-done' : ''; ?>" data-kind="update" data-id="<?php echo esc_attr( $u['id'] ); ?>">
 							<th scope="row" class="sap-sc-type"><span class="sap-tag is-upd">آپدیت</span><span class="sap-ptype is-<?php echo esc_attr( $g ); ?>"><?php echo esc_html( $kinds[ $g ] ); ?></span><?php if ( '' !== $u['carried_from'] ) : ?><span class="sap-tag is-carried" title="ناتمام ماه قبل؛ جزو تعهد این ماه حساب نمی‌شود"><?php echo esc_html( sap_item_carried_label( $u ) ); ?></span><?php endif; ?></th>
 							<?php $cell( 'keyword', $u['keyword'], '<b>' . esc_html( $u['keyword'] ) . '</b>' . ( $u['secondary'] ? '<small class="sap-sc-sub">' . esc_html( implode( '، ', array_slice( (array) $u['secondary'], 0, 4 ) ) ) . '</small>' : '' ) ); ?>
 							<?php $cell( 'title', (string) ( $b['title'] ?? '' ), esc_html( $u['title'] ) . ( ! empty( $b['title'] ) ? '<small class="sap-sc-sub">پیشنهادی: ' . esc_html( $b['title'] ) . '</small>' : '' ) ); ?>
 							<?php $cell( 'reason', $u['reason'], esc_html( mb_strimwidth( sap_update_goal( $u ) ?: (string) $u['reason'], 0, 150, '…' ) ), 'long' ); ?>
-							<?php $cell( 'links', sap_cplan_links_text( $u['links'] ), $links_html( $u['links'] ), 'links' ); ?>
+							<?php $links_cell( 'update', $u ); ?>
 							<?php $cell( 'source_note', $u['source_note'], esc_html( mb_strimwidth( (string) $u['source_note'], 0, 60, '…' ) ) ); ?>
 							<?php
-							$st_html = '<span class="sap-chip ' . $stc . '">' . esc_html( $opts[ $u['status'] ] ?? $u['status'] ) . '</span>';
+							$st_html = '<span class="sap-chip ' . $stg[1] . '">' . esc_html( $stg[0] ) . '</span>';
 							if ( $sc && ! $done && empty( $sc['kept'] ) ) {
 								$st_html .= '<small class="sap-sc-hint">تغییر روی سایت ' . esc_html( sap_jdate( substr( $sc['at'], 0, 10 ), 'day' ) ) . ': ' . esc_html( mb_strimwidth( $sc['title'], 0, 50, '…' ) ) . ' — همین آپدیت بود؟</small>';
 							} elseif ( $sc && $done && ! empty( $sc['auto'] ) ) {
@@ -284,7 +298,7 @@ $jd       = function ( $ymd ) {
 								<?php if ( null !== $u['impr_before'] ) : ?><small class="sap-muted"><?php echo esc_html( sap_num( $u['impr_before'] ) ); ?> نمایش</small><?php endif; ?>
 							</td>
 							<td class="sap-sc is-ro"><?php if ( '' !== $res['text'] ) : ?><span class="sap-calx-res <?php echo esc_attr( $res['tone'] ); ?>"<?php echo ! empty( $res['detail'] ) ? ' title="' . esc_attr( $res['detail'] ) . '"' : ''; ?>><?php echo esc_html( $res['text'] ); ?></span><?php else : ?><span class="sap-muted sap-small"><?php echo $done ? 'در حال سنجش' : 'بعد از انجام'; ?></span><?php endif; ?></td>
-							<?php echo $task_ctl( $u['task_id'] ); // phpcs:ignore ?>
+							<?php echo $task_ctl( 'update', $u ); // phpcs:ignore ?>
 							<td class="sap-sc-act">
 								<button type="button" class="sap-icon-btn" data-sap-sr-more aria-expanded="false" title="جزئیات و بریف"><?php echo sap_icon( 'list', 14 ); // phpcs:ignore ?></button>
 																<button type="button" class="sap-icon-btn" data-sap-update-do="delete" data-id="<?php echo esc_attr( $u['id'] ); ?>" title="حذف از تقویم"><?php echo sap_icon( 'trash', 14 ); // phpcs:ignore ?></button>

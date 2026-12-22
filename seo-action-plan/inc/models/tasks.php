@@ -278,8 +278,8 @@ function sap_task_save( $data, $id = 0 ) {
  * Keep the activity log in step with task completion.
  */
 function sap_task_sync_activity( $before, $after ) {
-	if ( ! $after ) {
-		return;
+	if ( ! $after || 0 === strpos( (string) $after['recurring'], 'cyc_pub_' ) ) {
+		return; // Publishing is logged once, with the page's link and publisher (sap_item_log).
 	}
 	$was = $before && 'done' === $before['status'];
 	$is  = 'done' === $after['status'];
@@ -336,6 +336,9 @@ function sap_task_release_items( $task_id ) {
 	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . " SET task_id = 0, status = 'planned', updated_at = %s WHERE task_id = %d AND status IN ('planned','in_progress')", $now, $task_id ) ); // phpcs:ignore
 	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'updates' ) . ' SET task_id = 0 WHERE task_id = %d', $task_id ) ); // phpcs:ignore
 	$wpdb->query( $wpdb->prepare( 'UPDATE ' . sap_table( 'ideas' ) . ' SET task_id = 0, updated_at = %s WHERE task_id = %d', $now, $task_id ) ); // phpcs:ignore
+	foreach ( array( 'ideas', 'updates' ) as $t ) {
+		$wpdb->update( sap_table( $t ), array( 'pub_task_id' => 0 ), array( 'pub_task_id' => (int) $task_id ) );
+	}
 }
 
 /**

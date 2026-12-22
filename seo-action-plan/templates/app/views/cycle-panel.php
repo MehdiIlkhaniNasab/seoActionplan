@@ -130,12 +130,19 @@ $who = function ( $name, $label ) use ( $c, $users ) {
 			</div>
 			<p class="sap-label">مسئول هر بخش</p>
 			<div class="sap-grid-3">
-				<?php $who( 'content', 'محتوای جدید' ); ?>
+				<?php $who( 'content', 'نوشتن محتوای جدید' ); ?>
 				<?php $who( 'update', 'آپدیت محتوا' ); ?>
+				<?php $who( 'publish', 'بررسی و انتشار محتوا' ); ?>
 				<?php $who( 'tech', 'تکنیکال' ); ?>
 				<?php $who( 'offpage', 'آف‌پیج' ); ?>
 				<?php $who( 'report', 'گزارش ماهانه' ); ?>
 				<?php $who( 'side', 'سایر کارهای فرعی' ); ?>
+			<?php $auto_std = sap_std_suggest( 'انتشار محتوا' ); ?>
+			<label>چک‌لیست کار انتشار<select name="pub_std">
+				<option value=""><?php echo esc_html( $auto_std ? 'خودکار: «' . sap_standard( $auto_std['sid'] )['name'] . '»' : 'خودکار (چک‌لیستی با نام «انتشار محتوا»)' ); ?></option>
+				<option value="none" <?php selected( $c['pub_std'], 'none' ); ?>>بدون چک‌لیست</option>
+				<?php foreach ( sap_standards() as $k => $x ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $c['pub_std'], (string) $k ); ?>><?php echo esc_html( $x['name'] ); ?></option><?php endforeach; ?>
+			</select><small>وقتی نویسنده متن را تمام کند، کار «بررسی و انتشار» با این چک‌لیست برای مسئول انتشار ساخته می‌شود.</small></label>
 			</div>
 			<div class="sap-cycle-checks">
 				<label><input type="checkbox" name="assign" value="1" <?php checked( $c['assign'] ); ?>>کارها مستقیم به مسئول واگذار شوند</label>

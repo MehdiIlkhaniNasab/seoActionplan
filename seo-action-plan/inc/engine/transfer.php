@@ -26,8 +26,8 @@ function sap_transfer_tables() {
 		'activity'  => array( 'focus_id' => 'focuses', 'task_id' => 'tasks', 'user_id' => 'users' ),
 		'keymap'    => array( 'focus_id' => 'focuses' ),
 		'revisions' => array( 'task_id' => 'tasks', 'user_id' => 'users' ),
-		'ideas'     => array( 'focus_id' => 'focuses', 'task_id' => 'tasks' ),
-		'updates'   => array( 'focus_id' => 'focuses', 'task_id' => 'tasks' ),
+		'ideas'     => array( 'focus_id' => 'focuses', 'task_id' => 'tasks', 'pub_task_id' => 'tasks', 'publisher' => 'users' ),
+		'updates'   => array( 'focus_id' => 'focuses', 'task_id' => 'tasks', 'pub_task_id' => 'tasks', 'publisher' => 'users' ),
 		'comments'  => array( 'user_id' => 'users' ), // object_id by object_type, below.
 		'months'    => array(),
 		'alerts'    => array( 'task_id' => 'tasks' ),

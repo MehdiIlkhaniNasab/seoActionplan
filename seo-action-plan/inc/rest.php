@@ -290,7 +290,6 @@ add_action( 'rest_api_init', function () {
 					return array( 'ok' => true, 'msg' => 'از تقویم خارج شد' );
 				case 'published':
 					sap_idea_save( array( 'status' => 'published', 'published_url' => (string) $req->get_param( 'url' ) ), $idea['id'] );
-					sap_track_published( $idea['project_id'], $idea['id'] );
 					return array( 'ok' => true, 'msg' => 'منتشرشده ثبت شد' );
 				case 'delete':
 					sap_idea_delete( $idea['id'] );

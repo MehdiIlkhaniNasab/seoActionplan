@@ -303,8 +303,10 @@ function sap_step_sheets( $project ) {
 	// The agency's «Blog» layout (monthly blocks) or the standard one-row-per-article table.
 	// Sokan writes its calendar to the «Blog» tab, so that is the tab read back into the
 	// calendar; another configured tab is only read (it never adds or removes articles).
-	$tab = $project['sheet_calendar_tab'];
-	$raw = sap_sheet_values( $project['sheet_id'], SAP_TAB_BLOG );
+	// Read and import under the sheet lock: a write finishing in between would make this copy stale.
+	$tab  = $project['sheet_calendar_tab'];
+	$held = sap_sheet_lock( $project['id'], 30 );
+	$raw  = sap_sheet_values( $project['sheet_id'], SAP_TAB_BLOG );
 	if ( ! is_wp_error( $raw ) && sap_is_blog_layout( $raw ) ) {
 		$tab = SAP_TAB_BLOG;
 	} else {
@@ -312,12 +314,15 @@ function sap_step_sheets( $project ) {
 	}
 	if ( ! is_wp_error( $raw ) && sap_is_blog_layout( $raw ) ) {
 		$items    = sap_blog_parse( $raw );
+		$imported = $held && SAP_TAB_BLOG === $tab ? sap_calendar_import_sheet( $project, $items, $tab, sap_blog_is_ours( $project, $raw ) ) : 0;
 		$kw_vals  = sap_sheet_values( $project['sheet_id'], SAP_TAB_BKEYWORD );
 		$related  = is_wp_error( $kw_vals ) ? array() : sap_bkeyword_parse( $kw_vals );
-		$imported = SAP_TAB_BLOG === $tab ? sap_calendar_import_sheet( $project, $items, $tab ) : 0;
 		$cal      = array( 'rows' => sap_blog_calendar_rows( $items, $related ), 'header' => array(), 'map' => array(), 'tab' => $tab, 'layout' => 'blog' );
 	} else {
 		$cal = sap_sheet_read( $project['sheet_id'], $project['sheet_calendar_tab'], 'calendar' );
+	}
+	if ( $held ) {
+		sap_sheet_unlock( $project['id'] );
 	}
 	if ( is_wp_error( $cal ) ) {
 		$errors[] = $cal->get_error_message();

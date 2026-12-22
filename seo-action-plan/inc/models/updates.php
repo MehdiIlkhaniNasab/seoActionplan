@@ -31,13 +31,14 @@ function sap_update_hydrate( $row ) {
 		return null;
 	}
 	$row = (array) $row;
-	foreach ( array( 'id', 'project_id', 'focus_id', 'task_id' ) as $k ) {
-		$row[ $k ] = (int) $row[ $k ];
+	foreach ( array( 'id', 'project_id', 'focus_id', 'task_id', 'pub_task_id', 'publisher' ) as $k ) {
+		$row[ $k ] = (int) ( $row[ $k ] ?? 0 );
 	}
 	$row['secondary'] = json_decode( (string) $row['secondary'], true ) ?: array();
 	$row['brief']     = json_decode( (string) $row['brief'], true ) ?: array();
 	$row['links']     = json_decode( (string) ( $row['links'] ?? '' ), true ) ?: array();
 	$row['url']       = (string) $row['url'];
+	$row['live_links'] = json_decode( (string) ( $row['live_links'] ?? '' ), true ) ?: array();
 	$row['reason']    = (string) $row['reason'];
 	$row['my_view']   = (string) ( $row['my_view'] ?? '' );
 	$row['source_note'] = (string) ( $row['source_note'] ?? '' );
@@ -82,8 +83,13 @@ function sap_update( $id ) {
  */
 function sap_update_save( $data, $id = 0 ) {
 	global $wpdb;
-	$f = array( 'updated_at' => sap_now() );
-	foreach ( array( 'project_id', 'focus_id', 'task_id' ) as $k ) {
+	$f    = array( 'updated_at' => sap_now() );
+	$was  = $id && isset( $data['status'] ) ? sap_update( $id ) : null;
+	$goes = 'done' === ( $data['status'] ?? '' ) && ( ! $was || 'done' !== $was['status'] );
+	if ( $goes && ! isset( $data['publisher'] ) ) {
+		$data['publisher'] = get_current_user_id(); // Whoever finishes it (callers that know better say so).
+	}
+	foreach ( array( 'project_id', 'focus_id', 'task_id', 'publisher' ) as $k ) {
 		if ( isset( $data[ $k ] ) ) {
 			$f[ $k ] = (int) $data[ $k ];
 		}
@@ -95,7 +101,7 @@ function sap_update_save( $data, $id = 0 ) {
 	}
 	if ( isset( $data['status'] ) && array_key_exists( $data['status'], sap_update_statuses() ) ) {
 		$f['status']  = $data['status'];
-		$f['done_at'] = 'done' === $data['status'] ? ( ! empty( $data['done_at'] ) ? $data['done_at'] : sap_now() ) : null;
+		$f['done_at'] = 'done' === $data['status'] ? ( ! empty( $data['done_at'] ) ? $data['done_at'] : ( $goes ? sap_now() : $was['done_at'] ) ) : null;
 	}
 	if ( isset( $data['url'] ) ) {
 		$f['url'] = esc_url_raw( (string) $data['url'] );
@@ -130,20 +136,28 @@ function sap_update_save( $data, $id = 0 ) {
 		}
 	}
 	if ( $id ) {
-		$prev  = isset( $f['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id FROM ' . sap_table( 'updates' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
+		$prev  = isset( $f['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id, pub_task_id FROM ' . sap_table( 'updates' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
 		$moved = $prev && (string) $prev->period !== $f['period'];
 		if ( $moved && ! isset( $f['carried_from'] ) ) {
 			$f['carried_from'] = ''; // Moved on purpose: planned for that month, not carried.
 		}
 		$wpdb->update( sap_table( 'updates' ), $f, array( 'id' => (int) $id ) );
 		if ( $moved && (int) $prev->task_id ) {
-			sap_item_task_follow( (int) $prev->task_id, $f['period'], $f['carried_from'] ); // One month: the task moves with it.
+			sap_item_task_follow( (int) $prev->task_id, $f['period'], $f['carried_from'] ); // One month: the tasks move with it.
+			sap_item_task_follow( (int) $prev->pub_task_id, $f['period'], $f['carried_from'] );
+		}
+		if ( $was ) {
+			sap_item_changed( 'update', $was, sap_update( $id ) );
 		}
 		return (int) $id;
 	}
 	$f['created_at'] = sap_now();
 	$wpdb->insert( sap_table( 'updates' ), $f );
-	return (int) $wpdb->insert_id;
+	$id = (int) $wpdb->insert_id;
+	if ( $id && $goes ) {
+		sap_item_changed( 'update', null, sap_update( $id ) );
+	}
+	return $id;
 }
 
 /**

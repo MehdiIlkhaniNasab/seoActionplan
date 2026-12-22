@@ -662,7 +662,9 @@ function sap_update_reconcile( $project_id ) {
 		sap_cplan_changes_map( $project_id, min( $since ) ); // One query for all of them.
 	}
 	foreach ( $open as $u ) {
-		$changes = sap_cplan_site_changes( $project_id, $u['url'], $since[ $u['id'] ] );
+		$changes = array_values( array_filter( sap_cplan_site_changes( $project_id, $u['url'], $since[ $u['id'] ] ), function ( $r ) use ( $u ) {
+			return 'task:' . $u['task_id'] !== (string) $r->ref; // Its own writing task: the text is ready, the page has not changed yet.
+		} ) );
 		if ( ! $changes ) {
 			continue;
 		}
@@ -683,7 +685,7 @@ function sap_update_reconcile( $project_id ) {
 		if ( $after ) {
 			$last            = end( $after );
 			$b['site_change'] = array( 'title' => (string) $last->title, 'at' => (string) $last->happened_at, 'auto' => 1 );
-			sap_update_save( array( 'status' => 'done', 'done_at' => $last->happened_at, 'brief' => $b ), $u['id'] );
+			sap_update_save( array( 'status' => 'done', 'done_at' => $last->happened_at, 'brief' => $b, 'publisher' => 0 ), $u['id'] );
 			++$n;
 			continue;
 		}
@@ -824,7 +826,7 @@ function sap_cplan_row_task( $kind, $row, $create = true ) {
 			'url'        => $row['url'],
 			'keyword'    => $row['keyword'],
 			'context'    => 'content_update',
-			'status'     => 'next',
+			'status'     => sap_item_is_live( $kind, $row ) ? 'done' : 'next',
 			'period'     => $row['period'],
 			'effort'     => 'product' === sap_update_kind( $row ) ? 1.5 : 3,
 			'assignee'   => sap_cplan_person( $project, 'update' ),
@@ -842,7 +844,7 @@ function sap_cplan_row_task( $kind, $row, $create = true ) {
 			'notes'      => trim( 'کلمه اصلی: ' . $row['keyword'] . ( $sec ? "\nکلمات فرعی: " . implode( '، ', $sec ) : '' ) . ( '' !== $row['goal'] ? "\nهدف: " . $row['goal'] : '' ) . "\n\n" . $row['brief'] . ( $row['outline'] ? "\n\nسرفصل‌ها:\n- " . implode( "\n- ", (array) $row['outline'] ) : '' ) ),
 			'keyword'    => $row['keyword'],
 			'context'    => 'content_new',
-			'status'     => 'next',
+			'status'     => sap_item_is_live( $kind, $row ) ? 'done' : 'next',
 			'period'     => $row['period'] ?: sap_period_current( $row['project_id'] ),
 			'due_date'   => $row['planned_date'] ?: null,
 			'effort'     => 3,
@@ -874,9 +876,35 @@ function sap_cplan_row_task_set( $kind, $row, $field, $value ) {
 		if ( ! in_array( $st, array( 'next', 'doing', 'waiting', 'done' ), true ) ) {
 			return new WP_Error( 'sap_cell', 'وضعیت نامعتبر است.' );
 		}
+		$gate = 'done' === $st && 'done' !== $t['status'] ? sap_work_gate( $t ) : '';
+		if ( '' !== $gate ) {
+			return new WP_Error( 'sap_work_gate', $gate, array( 'status' => 409 ) );
+		}
 		sap_task_save( array( 'status' => $st ), $t['id'] );
 	}
 	return sap_task( $t['id'] );
+}
+
+/**
+ * Who publishes the row (before publishing: the person its publishing task goes
+ * to; after it: the person it is credited to).
+ */
+function sap_cplan_publisher_set( $kind, $id, $user_id ) {
+	$row = sap_item( $kind, $id );
+	if ( ! $row ) {
+		return new WP_Error( 'sap_cell', 'ردیف پیدا نشد.', array( 'status' => 404 ) );
+	}
+	sap_item_set( $kind, $id, array( 'publisher' => $user_id ) );
+	$row = sap_item( $kind, $id );
+	$t   = $row['pub_task_id'] ? sap_task( $row['pub_task_id'] ) : null;
+	if ( $t && $t['assignee'] !== $user_id && 'dropped' !== $t['status'] ) {
+		sap_task_save( array( 'assignee' => $user_id ), $t['id'] );
+	}
+	if ( sap_item_is_live( $kind, $row ) ) {
+		global $wpdb;
+		$wpdb->update( sap_table( 'activity' ), array( 'user_id' => $user_id ), array( 'project_id' => $row['project_id'], 'ref' => sap_item_ref( $kind, $row ) ) );
+	}
+	return array( 'ok' => true, 'row' => $row );
 }
 
 /**
@@ -898,6 +926,9 @@ function sap_cplan_cell( $kind, $id, $field, $value ) {
 		}
 		$row = 'idea' === $kind ? sap_idea( $id ) : sap_update( $id );
 		return array( 'ok' => true, 'row' => $row, 'task' => sap_task_quick_view( $t ) );
+	}
+	if ( 'publisher' === $field ) {
+		return sap_cplan_publisher_set( $kind, $id, absint( $value ) );
 	}
 	if ( 'idea' === $kind ) {
 		$it = sap_idea( $id );
@@ -930,6 +961,12 @@ function sap_cplan_cell( $kind, $id, $field, $value ) {
 				$data['links'] = sap_cplan_links_parse( $project, (string) $value );
 				break;
 			case 'published_url':
+				if ( '' !== (string) $value && ! preg_match( '#^https?://#i', (string) $value ) ) {
+					$value = sap_full_url( $project, (string) $value );
+				}
+				if ( '' !== (string) $value && ! wp_http_validate_url( esc_url_raw( (string) $value ) ) && ! wp_parse_url( esc_url_raw( (string) $value ), PHP_URL_HOST ) ) {
+					return new WP_Error( 'sap_cell', 'لینک کامل صفحه را بگذارید (با https).' );
+				}
 				$data['published_url'] = (string) $value;
 				if ( '' !== (string) $value ) {
 					$data['status'] = 'published';
@@ -947,18 +984,11 @@ function sap_cplan_cell( $kind, $id, $field, $value ) {
 				break;
 			case 'status':
 				$data['status'] = 'published' === $value ? 'published' : 'scheduled';
-				if ( 'scheduled' === $data['status'] ) {
-					$data['published_at'] = null;
-				}
 				break;
 			default:
 				return new WP_Error( 'sap_cell', 'این ستون قابل ویرایش نیست.' );
 		}
 		sap_idea_save( $data, $id );
-		if ( isset( $data['status'] ) && 'published' === $data['status'] && 'published' !== $it['status'] ) {
-			$fresh = sap_idea( $id );
-			sap_track_published( $it['project_id'], $id, $fresh['published_at'] ?: '' );
-		}
 		return array( 'ok' => true, 'row' => sap_idea( $id ) );
 	}
 	$u = sap_update( $id );
@@ -1022,9 +1052,6 @@ function sap_cplan_cell( $kind, $id, $field, $value ) {
 			return new WP_Error( 'sap_cell', 'این ستون قابل ویرایش نیست.' );
 	}
 	sap_update_save( $data, $id );
-	if ( isset( $data['status'] ) && 'done' === $data['status'] && 'done' !== $u['status'] ) {
-		sap_activity_add( $u['project_id'], array( 'category' => 'content_update', 'action' => 'content_updated', 'title' => 'آپدیت محتوای «' . $u['title'] . '»', 'url' => $u['url'], 'source' => 'tool', 'ref' => 'upd:' . $u['id'] ) );
-	}
 	return array( 'ok' => true, 'row' => sap_update( $id ) );
 }
 
@@ -1093,13 +1120,13 @@ add_action( 'rest_api_init', function () {
 			if ( is_wp_error( $r ) ) {
 				return $r;
 			}
-			$pid = 'idea' === $req['kind'] ? $r['row']['project_id'] : $r['row']['project_id'];
+			$pid = $r['row']['project_id'];
 			// The sheet follows within a minute (one write for a burst of edits); a write
 			// WP-Cron never ran is done now.
 			sap_cal_push_due( $pid );
 			sap_cal_mark_dirty( $pid );
 			$row = $r['row'];
-			$out = array( 'ok' => true, 'msg' => isset( $r['task'] ) ? 'در اکشن پلن هم ثبت شد' : 'ذخیره شد' );
+			$out = array( 'ok' => true, 'msg' => trim( ( isset( $r['task'] ) ? 'در اکشن پلن هم ثبت شد. ' : 'ذخیره شد. ' ) . sap_item_notes() ) );
 			if ( isset( $r['task'] ) ) {
 				$out['task'] = $r['task'];
 			}

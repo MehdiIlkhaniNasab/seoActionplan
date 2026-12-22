@@ -340,7 +340,7 @@ function sap_project_reset( $project_id, $parts ) {
 					}
 				}
 				$wpdb->update( sap_table( 'projects' ), array( 'options' => wp_json_encode( $opts ) ), array( 'id' => $id ) );
-				$wpdb->update( sap_table( 'ideas' ), array( 'task_id' => 0 ), array( 'project_id' => $id ) );
+				$wpdb->update( sap_table( 'ideas' ), array( 'task_id' => 0, 'pub_task_id' => 0 ), array( 'project_id' => $id ) );
 				break;
 			case 'analysis':
 				$del( 'datasets' );

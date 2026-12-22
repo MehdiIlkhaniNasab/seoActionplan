@@ -404,6 +404,9 @@ function sap_task_quick_save( $task, $p ) {
 		$msg = $r['msg'];
 		unset( $data['status'] );
 	}
+	if ( 'done' === ( $data['status'] ?? '' ) && ( $link = sap_pub_gate( $task ) ) ) {
+		return $link;
+	}
 	if ( 'done' === ( $data['status'] ?? '' ) && '' !== ( $gate = sap_work_gate( $task ) ) ) {
 		if ( '' === trim( (string) ( $p['force'] ?? '' ) ) ) {
 			return new WP_Error( 'sap_work_gate', $gate . ' برای بستن، دلیل را بنویسید.', array( 'status' => 409, 'force' => true ) );
@@ -413,7 +416,7 @@ function sap_task_quick_save( $task, $p ) {
 	if ( $data ) {
 		sap_task_save( $data, $task['id'] );
 		if ( isset( $data['status'] ) && 'done' === $data['status'] ) {
-			$msg = 'خسته نباشید! کار ثبت شد و در گزارش می‌آید.';
+			$msg = trim( 'خسته نباشید! کار ثبت شد و در گزارش می‌آید. ' . sap_item_notes() );
 		}
 	}
 	return array( 'msg' => $msg ) + sap_task_quick_view( sap_task( $task['id'] ) );

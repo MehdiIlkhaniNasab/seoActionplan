@@ -534,6 +534,9 @@ add_action( 'admin_post_sap_task_save', function () {
 		$r = sap_task_submit( $task, (string) ( $data['result'] ?? $task['result'] ), $data['spent'] ?? null );
 		sap_back( sap_return_url( sap_url( 'my' ) ), is_wp_error( $r ) ? $r->get_error_message() : $r['msg'], ! is_wp_error( $r ) );
 	}
+	if ( $id && 'done' === ( $data['status'] ?? '' ) && 'done' !== $task['status'] && ( $link = sap_pub_gate( $task, (string) ( $data['result'] ?? '' ) ) ) ) {
+		sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ), $link->get_error_message(), false );
+	}
 	if ( $id && 'done' === ( $data['status'] ?? '' ) && 'done' !== $task['status'] && '' !== ( $gate = sap_work_gate( $task ) ) ) {
 		sap_back( sap_return_url( sap_project_url( $pid, 'plan' ) ), $gate . ' کار را از روی کارت با «انجام شد» و ثبت دلیل ببندید.', false );
 	}

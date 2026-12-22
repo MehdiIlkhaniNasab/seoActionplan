@@ -285,6 +285,9 @@ function sap_install() {
 		published_at date NULL,
 		my_view text NULL,
 		task_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		pub_task_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		publisher bigint(20) unsigned NOT NULL DEFAULT 0,
+		live_links longtext NULL,
 		created_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
 		updated_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
 		PRIMARY KEY  (id),
@@ -316,6 +319,9 @@ function sap_install() {
 		carried_from varchar(7) NOT NULL DEFAULT '',
 		planned_date date NULL,
 		task_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		pub_task_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		publisher bigint(20) unsigned NOT NULL DEFAULT 0,
+		live_links longtext NULL,
 		source varchar(20) NOT NULL DEFAULT 'manual',
 		created_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
 		updated_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
@@ -417,7 +423,26 @@ function sap_install() {
 	if ( $from && $from < 23 ) {
 		sap_upgrade_23();
 	}
+	if ( $from && $from < 24 ) {
+		sap_upgrade_24();
+	}
 	update_option( 'sap_db_version', SAP_DB_VERSION, false );
+}
+
+/**
+ * 0.47: articles an old row in the Google Sheet had taken from «published» are
+ * published again. No e-mails go out for the tasks this touches.
+ */
+function sap_upgrade_24() {
+	add_filter( 'pre_wp_mail', '__return_true' );
+	foreach ( sap_projects() as $p ) {
+		$n = sap_items_restore( $p );
+		if ( $n ) {
+			sap_cal_mark_dirty( $p['id'] );
+			update_option( 'sap_restored_' . $p['id'], array( 'n' => $n, 'at' => sap_now() ), false );
+		}
+	}
+	remove_filter( 'pre_wp_mail', '__return_true' );
 }
 
 /**

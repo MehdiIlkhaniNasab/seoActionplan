@@ -3369,6 +3369,28 @@
 				sheet.querySelectorAll('tbody[data-k]').forEach(function (tb) { tb.hidden = !!k && tb.getAttribute('data-k') !== k; });
 			});
 		}
+		// A status, link, date or person changes more than its own cell: take the row again from the server.
+		sheet.sapRow = function (row) {
+			return fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+				var doc = new DOMParser().parseFromString(t, 'text/html');
+				var fresh = doc.querySelector('.sap-sr[data-kind="' + row.getAttribute('data-kind') + '"][data-id="' + row.getAttribute('data-id') + '"]');
+				var kpi = doc.querySelector('.sap-calx-kpis');
+				if (kpi) { document.querySelector('.sap-calx-kpis').innerHTML = kpi.innerHTML; }
+				if (!fresh || row.querySelector('.is-editing')) { return; }
+				row.className = fresh.className;
+				Array.prototype.slice.call(fresh.children).forEach(function (c, i) {
+					var old = row.children[i];
+					var act = document.activeElement;
+					if (old.outerHTML === c.outerHTML || (act !== old && old.contains(act))) { return; }
+					var n = document.importNode(c, true);
+					row.replaceChild(n, old);
+					if (act === old) { n.focus({ preventScroll: true }); }
+				});
+				var heads = doc.querySelectorAll('.sap-ledger-group em');
+				sheet.querySelectorAll('.sap-ledger-group em').forEach(function (e, i) { if (heads[i]) { e.textContent = heads[i].textContent; } });
+				row.dispatchEvent(new CustomEvent('sap-row', { bubbles: true }));
+			}).catch(function () {});
+		};
 		var editing = null;
 		var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
 		var close = function (save) {
@@ -3381,7 +3403,7 @@
 			if (!save || val === el.getAttribute('data-v')) { el.classList.remove('is-editing'); input.remove(); ed.view.hidden = false; return; }
 			var row = el.closest('[data-kind]');
 			el.classList.add('is-saving');
-			post('cell/' + row.getAttribute('data-kind') + '/' + row.getAttribute('data-id'), { field: el.getAttribute('data-f'), value: val }).then(function () {
+			post('cell/' + row.getAttribute('data-kind') + '/' + row.getAttribute('data-id'), { field: el.getAttribute('data-f'), value: val }).then(function (res) {
 				el.setAttribute('data-v', val);
 				el.classList.remove('is-editing', 'is-saving');
 				input.remove();
@@ -3403,6 +3425,7 @@
 				}
 				el.classList.add('is-saved');
 				setTimeout(function () { el.classList.remove('is-saved'); }, 1200);
+				if (/^(status|published_url|published_at|done_at)$/.test(el.getAttribute('data-f'))) { toast(res.msg); sheet.sapRow(row); }
 			}).catch(function (e) {
 				toast(e.message, true);
 				el.classList.remove('is-saving');
@@ -3651,24 +3674,10 @@
 		post('cell/' + row.getAttribute('data-kind') + '/' + row.getAttribute('data-id'), { field: sel.getAttribute('data-sap-tk'), value: sel.value }).then(function (r) {
 			cell.classList.remove('is-saving', 'is-notask');
 			toast(r.msg);
-			if (r.task) {
-				var a = cell.querySelector('[data-sap-tk="task_assignee"]');
-				var s = cell.querySelector('[data-sap-tk="task_status"]');
-				a.value = String(r.task.assignee);
-				if (a.options[0] && a.options[0].value === '0') { a.options[0].textContent = 'بدون مسئول'; }
-				var blank = s.querySelector('option[value=""]'); if (blank) { blank.remove(); }
-				s.value = r.task.status;
-				s.parentNode.className = 'sap-tk is-st is-' + r.task.status;
-			}
-			var chip = row.querySelector('.sap-sc[data-f="status"] .sap-chip');
-			if (chip && r.row_label) {
-				chip.textContent = r.row_label;
-				chip.className = 'sap-chip' + (r.row_status === 'done' || r.row_status === 'published' ? ' is-good' : (r.row_status === 'in_progress' ? ' is-warn' : ''));
-				var stc = row.querySelector('.sap-sc[data-f="status"]'); if (stc) { stc.setAttribute('data-v', r.row_status); }
-			}
-			row.classList.toggle('is-done', r.row_status === 'done' || r.row_status === 'published');
+			sel.blur();
+			row.closest('[data-sap-sheet]').sapRow(row);
 			cell.classList.add('is-saved'); setTimeout(function () { cell.classList.remove('is-saved'); }, 1200);
-		}).catch(function (e) { cell.classList.remove('is-saving'); toast(e.message, true); });
+		}).catch(function (e) { cell.classList.remove('is-saving'); toast(e.message, true); sel.blur(); row.closest('[data-sap-sheet]').sapRow(row); });
 	});
 
 	/* ---- Calendar: internal links editor — one row per link: anchor + page (with search) ---- */
@@ -3689,7 +3698,59 @@
 		};
 		var number = function () { pop.querySelectorAll('.sap-lk-row').forEach(function (r, i) { r.querySelector('.sap-lk-n').textContent = String(i + 1).replace(/\d/g, function (x) { return '۰۱۲۳۴۵۶۷۸۹'[x]; }); }); };
 		var closePop = function () { if (pop) { pop.remove(); pop = null; } };
+		var place = function (cell) {
+			document.body.appendChild(pop);
+			var r = cell.getBoundingClientRect();
+			var w = Math.min(560, window.innerWidth - 24);
+			pop.style.width = w + 'px';
+			pop.style.top = (window.scrollY + r.bottom + 6) + 'px';
+			pop.style.left = Math.max(12, Math.min(window.scrollX + r.right - w, window.scrollX + window.innerWidth - w - 12)) + 'px';
+		};
+		// Read the links of a published row from its page.
+		var readLinks = function (cell) {
+			var tr = cell.closest('[data-kind]');
+			cell.classList.add('is-saving');
+			return post('links/' + tr.getAttribute('data-kind') + '/' + tr.getAttribute('data-id'), {}).then(function (r) {
+				cell.querySelector('.sap-sc-v').innerHTML = r.html;
+				cell.setAttribute('data-live', JSON.stringify(r.data));
+				cell.classList.remove('is-saving');
+				return r;
+			}, function (e) { cell.classList.remove('is-saving'); throw e; });
+		};
+		// The window of a published row: what the page has, and what the plan wanted but the page lacks.
+		var showLive = function (cell) {
+			closePop();
+			var d = JSON.parse(cell.getAttribute('data-live'));
+			var li = function (l) { return '<li><b>' + (l.a ? esc(l.a) : 'بدون متن') + '</b><a href="' + esc(l.u).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener"><bdi dir="ltr">' + esc(l.u.replace(/^https?:\/\//, '')) + '</bdi></a></li>'; };
+			pop = document.createElement('div');
+			pop.className = 'sap-lk-pop';
+			pop.setAttribute('role', 'dialog');
+			pop.setAttribute('aria-label', 'لینک‌های داخلی صفحه');
+			pop.innerHTML = '<header><b>لینک‌های داخلی صفحه</b><small>' + (d.read ? 'انکر و مقصد از متن همین صفحه خوانده شده است.' : 'این صفحه هنوز خوانده نشده است.') + '</small></header>'
+				+ (d.live.length ? '<ul class="sap-lk-list">' + d.live.map(li).join('') + '</ul>' : (d.read ? '<p class="sap-sc-warn">در متن این صفحه لینک داخلی نیست.</p>' : ''))
+				+ (d.miss.length ? '<div><b class="sap-small">در برنامه بود، در صفحه نیست</b><ul class="sap-lk-list is-miss">' + d.miss.map(li).join('') + '</ul></div>' : '')
+				+ '<footer><button type="button" class="sap-btn is-small is-ghost" data-cancel>بستن</button><button type="button" class="sap-btn is-small is-primary" data-read>خواندن دوباره از صفحه</button></footer>';
+			place(cell);
+			pop.querySelector('[data-read]').focus({ preventScroll: true });
+			pop.addEventListener('click', function (ev) {
+				if (ev.target.closest('[data-cancel]')) { closePop(); cell.focus(); return; }
+				var b = ev.target.closest('[data-read]');
+				if (!b) { return; }
+				busy(b, 'در حال خواندن…');
+				readLinks(cell).then(function (r) { toast(r.msg); if (pop) { showLive(cell); } }).catch(function (e) { idle(b); toast(e.message, true); });
+			});
+			pop.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); closePop(); cell.focus(); } });
+		};
+		// Published rows whose page was not read yet: a few, one after another.
+		var readDue = function () {
+			var due = Array.prototype.slice.call(sheet.querySelectorAll('[data-links-due]'), 0, 6);
+			due.forEach(function (c) { c.removeAttribute('data-links-due'); });
+			(function next() { var c = due.shift(); if (c) { readLinks(c).then(next, next); } })();
+		};
+		readDue();
+		sheet.addEventListener('sap-row', readDue);
 		var openLinks = function (cell) {
+			if (cell.hasAttribute('data-live')) { showLive(cell); return; }
 			closePop();
 			pop = document.createElement('div');
 			pop.className = 'sap-lk-pop';
@@ -3700,12 +3761,7 @@
 			var list = parse(cell.getAttribute('data-v'));
 			(list.length ? list : [{ url: '', anchor: '' }]).forEach(function (l) { rows.appendChild(row(l)); });
 			number();
-			document.body.appendChild(pop);
-			var r = cell.getBoundingClientRect();
-			var w = Math.min(560, window.innerWidth - 24);
-			pop.style.width = w + 'px';
-			pop.style.top = (window.scrollY + r.bottom + 6) + 'px';
-			pop.style.left = Math.max(12, Math.min(window.scrollX + r.right - w, window.scrollX + window.innerWidth - w - 12)) + 'px';
+			place(cell);
 			var first = pop.querySelector('[data-a]'); if (first) { first.focus(); }
 			var timer = null;
 			pop.addEventListener('input', function (ev) {

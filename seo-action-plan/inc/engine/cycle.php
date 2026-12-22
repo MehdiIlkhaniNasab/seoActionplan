@@ -33,7 +33,8 @@ function sap_commit( $project ) {
 		'week_start'  => isset( $c['week_start'] ) ? max( 0, min( 6, (int) $c['week_start'] ) ) : 6, // 6 = Saturday.
 		'gen_hour'    => isset( $c['gen_hour'] ) ? max( 0, min( 23, (int) $c['gen_hour'] ) ) : 8,
 		'assign'      => ! isset( $c['assign'] ) || ! empty( $c['assign'] ),
-		'people'      => array_map( 'intval', (array) ( $c['people'] ?? array() ) ) + array( 'content' => 0, 'update' => 0, 'tech' => 0, 'offpage' => 0, 'report' => 0, 'side' => 0 ),
+		'pub_std'     => (string) ( $c['pub_std'] ?? '' ), // Checklist of publishing tasks: '' = the one named «انتشار محتوا», «none», or an id.
+		'people'      => array_map( 'intval', (array) ( $c['people'] ?? array() ) ) + array( 'content' => 0, 'publish' => 0, 'update' => 0, 'tech' => 0, 'offpage' => 0, 'report' => 0, 'side' => 0 ),
 	);
 }
 
@@ -125,6 +126,9 @@ function sap_cycle_due( $week, $cycle_end = '' ) {
 function sap_cycle_task_kind( $t ) {
 	$rec   = (string) $t['recurring'];
 	$title = (string) $t['title'];
+	if ( 0 === strpos( $rec, 'cyc_pub_' ) ) {
+		return ''; // The last step of an article or update that is already counted.
+	}
 	if ( 0 === strpos( $rec, 'cyc_upd_' ) ) {
 		return 'upd';
 	}
@@ -151,6 +155,13 @@ function sap_cycle_task_kind( $t ) {
 function sap_cycle_coverage( $project_id, $period ) {
 	$out  = array( 'new' => array( 'planned' => 0, 'done' => 0 ), 'upd' => array( 'planned' => 0, 'done' => 0 ), 'carried' => array( 'new' => 0, 'upd' => 0 ) );
 	$live = array();
+	$list = sap_calendar_items( $project_id, $period );
+	$wait = array(); // Written, not published yet: planned, not done.
+	foreach ( array_merge( $list, sap_updates( $project_id, array( 'period' => $period, 'status' => array( 'planned', 'in_progress' ) ) ) ) as $x ) {
+		if ( $x['task_id'] && 'published' !== $x['status'] ) {
+			$wait[ $x['task_id'] ] = true;
+		}
+	}
 	foreach ( sap_tasks( array( 'project_id' => $project_id, 'period' => $period ) ) as $t ) {
 		if ( in_array( $t['status'], array( 'dropped', 'proposed' ), true ) || 0 === strpos( (string) $t['recurring'], 'cyc_side_' ) ) {
 			continue;
@@ -170,9 +181,9 @@ function sap_cycle_coverage( $project_id, $period ) {
 			return ! empty( $i['d'] );
 		} ) );
 		$out[ $kind ]['planned'] += $w;
-		$out[ $kind ]['done']    += $d;
+		$out[ $kind ]['done']    += isset( $wait[ $t['id'] ] ) ? min( $d, $w - 1 ) : $d;
 	}
-	foreach ( sap_calendar_items( $project_id, $period ) as $it ) {
+	foreach ( $list as $it ) {
 		if ( 'published' === $it['status'] && ! isset( $live[ $it['task_id'] ] ) ) {
 			if ( '' !== $it['carried_from'] ) {
 				++$out['carried']['new'];
@@ -443,7 +454,7 @@ add_action( 'admin_post_sap_commit_save', function () {
 		sap_back( sap_url(), 'پروژه پیدا نشد.', false );
 	}
 	$people = array();
-	foreach ( array( 'content', 'update', 'tech', 'offpage', 'report', 'side' ) as $k ) {
+	foreach ( array( 'content', 'publish', 'update', 'tech', 'offpage', 'report', 'side' ) as $k ) {
 		$people[ $k ] = absint( sap_post( 'who_' . $k ) );
 	}
 	sap_project_set_option( $pid, 'cycle_day', max( 1, min( 28, absint( sap_post( 'cycle_day', 1 ) ) ) ) );
@@ -461,6 +472,7 @@ add_action( 'admin_post_sap_commit_save', function () {
 		'week_start'  => max( 0, min( 6, absint( sap_post( 'week_start', 6 ) ) ) ),
 		'gen_hour'    => max( 0, min( 23, absint( sap_post( 'gen_hour', 8 ) ) ) ),
 		'assign'      => sap_post( 'assign' ) ? 1 : 0,
+		'pub_std'     => sanitize_key( (string) sap_post( 'pub_std' ) ),
 		'people'      => $people,
 	) );
 	sap_back( sap_project_url( $pid ) . '#cycle', 'تعهدات ماهانه و دوره گزارش ذخیره شد.' );

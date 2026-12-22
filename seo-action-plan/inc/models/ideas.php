@@ -33,8 +33,8 @@ function sap_idea_hydrate( $row ) {
 		return null;
 	}
 	$row = (array) $row;
-	foreach ( array( 'id', 'project_id', 'focus_id', 'volume', 'kp', 'slot', 'task_id' ) as $k ) {
-		$row[ $k ] = (int) $row[ $k ];
+	foreach ( array( 'id', 'project_id', 'focus_id', 'volume', 'kp', 'slot', 'task_id', 'pub_task_id', 'publisher' ) as $k ) {
+		$row[ $k ] = (int) ( $row[ $k ] ?? 0 );
 	}
 	foreach ( array( 'secondary', 'links', 'outline', 'evidence' ) as $k ) {
 		$v         = json_decode( (string) $row[ $k ], true );
@@ -46,6 +46,7 @@ function sap_idea_hydrate( $row ) {
 	$row['my_view']      = (string) ( $row['my_view'] ?? '' );
 	$row['published_at'] = (string) ( $row['published_at'] ?? '' );
 	$row['carried_from'] = (string) ( $row['carried_from'] ?? '' );
+	$row['live_links']   = json_decode( (string) ( $row['live_links'] ?? '' ), true ) ?: array();
 	return $row;
 }
 
@@ -83,7 +84,12 @@ function sap_idea( $id ) {
 function sap_idea_save( $data, $id = 0 ) {
 	global $wpdb;
 	$fields = array( 'updated_at' => sap_now() );
-	foreach ( array( 'project_id', 'focus_id', 'volume', 'kp', 'slot', 'task_id' ) as $k ) {
+	$was    = $id && ( isset( $data['status'] ) || isset( $data['published_url'] ) ) ? sap_idea( $id ) : null;
+	$goes   = 'published' === ( $data['status'] ?? '' ) && ( ! $was || 'published' !== $was['status'] );
+	if ( $goes && ! isset( $data['publisher'] ) ) {
+		$data['publisher'] = get_current_user_id(); // Whoever publishes it (callers that know better say so).
+	}
+	foreach ( array( 'project_id', 'focus_id', 'volume', 'kp', 'slot', 'task_id', 'publisher' ) as $k ) {
 		if ( isset( $data[ $k ] ) ) {
 			$fields[ $k ] = (int) $data[ $k ];
 		}
@@ -100,12 +106,8 @@ function sap_idea_save( $data, $id = 0 ) {
 	}
 	if ( array_key_exists( 'published_at', $data ) ) {
 		$fields['published_at'] = $data['published_at'] ?: null;
-	} elseif ( isset( $data['status'] ) && 'published' === $data['status'] && $id ) {
-		// The day it was published is kept for result tracking (set once).
-		$cur = sap_idea( $id );
-		if ( $cur && '' === $cur['published_at'] ) {
-			$fields['published_at'] = current_time( 'Y-m-d' );
-		}
+	} elseif ( $was && 'published' === ( $data['status'] ?? '' ) && '' === $was['published_at'] ) {
+		$fields['published_at'] = current_time( 'Y-m-d' ); // The day it was published is kept for result tracking (set once).
 	}
 	if ( isset( $data['published_url'] ) ) {
 		$fields['published_url'] = esc_url_raw( (string) $data['published_url'] );
@@ -119,20 +121,28 @@ function sap_idea_save( $data, $id = 0 ) {
 		}
 	}
 	if ( $id ) {
-		$prev  = isset( $fields['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id FROM ' . sap_table( 'ideas' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
+		$prev  = isset( $fields['period'] ) ? $wpdb->get_row( $wpdb->prepare( 'SELECT period, task_id, pub_task_id FROM ' . sap_table( 'ideas' ) . ' WHERE id = %d', $id ) ) : null; // phpcs:ignore
 		$moved = $prev && (string) $prev->period !== $fields['period'];
 		if ( $moved && ! isset( $fields['carried_from'] ) ) {
 			$fields['carried_from'] = ''; // Moved on purpose: planned for that month, not carried.
 		}
 		$wpdb->update( sap_table( 'ideas' ), $fields, array( 'id' => (int) $id ) );
 		if ( $moved && '' !== $fields['period'] && (int) $prev->task_id ) {
-			sap_item_task_follow( (int) $prev->task_id, $fields['period'], $fields['carried_from'] ); // One month: the task moves with it.
+			sap_item_task_follow( (int) $prev->task_id, $fields['period'], $fields['carried_from'] ); // One month: the tasks move with it.
+			sap_item_task_follow( (int) $prev->pub_task_id, $fields['period'], $fields['carried_from'] );
+		}
+		if ( $was ) {
+			sap_item_changed( 'idea', $was, sap_idea( $id ) );
 		}
 		return (int) $id;
 	}
 	$fields['created_at'] = sap_now();
 	$wpdb->insert( sap_table( 'ideas' ), $fields );
-	return (int) $wpdb->insert_id;
+	$id = (int) $wpdb->insert_id;
+	if ( $id && $goes ) {
+		sap_item_changed( 'idea', null, sap_idea( $id ) );
+	}
+	return $id;
 }
 
 /**
