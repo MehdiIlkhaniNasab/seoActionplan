@@ -167,7 +167,7 @@ $guide = function ( $notes ) {
 						<span class="sap-chip is-soft"><?php echo esc_html( sap_context_label( $t['context'] ) ); ?></span>
 						<?php if ( 'doing' === $t['status'] ) : ?><span class="sap-chip is-info">در حال انجام</span><?php endif; ?>
 						<?php if ( 'waiting' === $t['status'] && '' !== $t['waiting_for'] ) : ?><span class="sap-chip is-bad">⚠️ منتظر: <?php echo esc_html( mb_strimwidth( $t['waiting_for'], 0, 50, '…' ) ); ?></span><?php endif; ?>
-						<span class="sap-mytask-due <?php echo $late ? 'is-late' : ( $t['due_date'] === $today ? 'is-today' : '' ); ?>"><?php echo sap_icon( 'clock', 13 ); // phpcs:ignore ?><?php echo esc_html( $t['due_date'] ? ( $late ? 'عقب افتاده · ' : 'ددلاین ' ) . sap_jdate( $t['due_date'] ) : 'بدون ددلاین' ); ?></span>
+						<span class="sap-mytask-due <?php echo $late ? 'is-late' : ( $t['due_date'] === $today ? 'is-today' : '' ); ?>"><?php echo sap_icon( 'clock', 13 ); // phpcs:ignore ?><?php echo esc_html( $t['due_date'] ? ( $late ? 'عقب افتاده · ' : ( $t['start_date'] > $today ? 'شروع ' . sap_jdate( $t['start_date'], 'day' ) . '، ' : '' ) . 'ددلاین ' ) . sap_jdate( $t['due_date'] ) : 'بدون ددلاین' ); ?></span>
 					</div>
 					<h3><?php echo esc_html( $t['title'] ); ?></h3>
 					<?php if ( '' !== $t['review_note'] ) : ?>

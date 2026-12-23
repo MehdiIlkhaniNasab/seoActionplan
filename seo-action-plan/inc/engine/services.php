@@ -1,12 +1,12 @@
 <?php
 /**
  * Services library: the agency's services (website design, Torob optimisation,
- * Basalam…) each with its full checklist, phase by phase. A project's charter
- * picks services, leaves out the items that project does not need and gives
- * the counts (products, articles…); the planner turns that into tasks.
+ * Basalam…) each with its full checklist, phase by phase. Every month the
+ * project's charter ticks the items it needs, and they become that month's tasks.
  *
- * A checklist is imported from the agency's Excel layout: «عنوان تسک ها، مسئول،
- * ددلاین، توضیحات، منابع، وضعیت», a row «فاز N — …» opening each phase.
+ * A checklist is imported from an Excel file: either the agency's columns
+ * («عنوان تسک ها، مسئول، توضیحات…», a row «فاز N — …» opening each phase), or a
+ * plain list with coloured heading rows and «تعداد» beside the counted items.
  *
  * @package SeoActionPlan
  */
@@ -85,6 +85,14 @@ function sap_service_guess_unit( $title ) {
 }
 
 /**
+ * What a job marked «تعداد» counts: the first countable thing its title names.
+ */
+function sap_service_noun( $title ) {
+	$nouns = array( 'محصول' => 'محصول', 'ویدئو' => 'ویدیو', 'ویدیو' => 'ویدیو', 'استوری' => 'استوری', 'تصویر' => 'تصویر', 'تصاویر' => 'تصویر', 'مقال' => 'مقاله', 'پست' => 'پست', 'صفح' => 'صفحه', 'دسته' => 'دسته', 'بنر' => 'بنر', 'تبلیغ' => 'تبلیغ' );
+	return preg_match( '/' . implode( '|', array_keys( $nouns ) ) . '/u', $title, $m ) ? $nouns[ $m[0] ] : 'مورد';
+}
+
+/**
  * Minutes per unit of a counted job (planner's default; editable per item).
  */
 function sap_service_unit_minutes( $unit ) {
@@ -98,11 +106,38 @@ function sap_service_unit_minutes( $unit ) {
 }
 
 /**
+ * Cell styles of an .xlsx file that have a background colour (white is none).
+ *
+ * @return array style index => true
+ */
+function sap_xlsx_filled_styles( $xml ) {
+	$x = $xml ? simplexml_load_string( $xml ) : null;
+	if ( ! $x ) {
+		return array();
+	}
+	$fills = array();
+	foreach ( $x->fills->fill as $f ) {
+		$fg      = $f->patternFill->fgColor ?? null;
+		$fills[] = 'solid' === (string) $f->patternFill['patternType'] && $fg && '0' !== (string) $fg['theme'] && 'FFFFFF' !== strtoupper( substr( (string) $fg['rgb'], -6 ) );
+	}
+	$out = array();
+	$i   = 0;
+	foreach ( $x->cellXfs->xf as $xf ) {
+		if ( ! empty( $fills[ (int) $xf['fillId'] ] ) ) {
+			$out[ $i ] = true;
+		}
+		++$i;
+	}
+	return $out;
+}
+
+/**
  * Read an .xlsx file: rows of the first sheet (or the sheet named $want) as arrays of strings.
  *
+ * @param array $filled Filled with the indexes of rows whose first written cell is coloured.
  * @return array[]|WP_Error
  */
-function sap_xlsx_rows( $path, $want = '' ) {
+function sap_xlsx_rows( $path, $want = '', &$filled = array() ) {
 	if ( ! class_exists( 'ZipArchive' ) ) {
 		return new WP_Error( 'sap_xlsx', 'افزونه ZipArchive روی سرور فعال نیست؛ فایل را به CSV تبدیل و آپلود کنید.' );
 	}
@@ -147,7 +182,9 @@ function sap_xlsx_rows( $path, $want = '' ) {
 		}
 		$file = $first ?: $file;
 	}
-	$xml = $zip->getFromName( $file );
+	$xml    = $zip->getFromName( $file );
+	$styles = sap_xlsx_filled_styles( $zip->getFromName( 'xl/styles.xml' ) );
+	$filled = array();
 	$zip->close();
 	if ( ! $xml ) {
 		return new WP_Error( 'sap_xlsx', 'برگه اکسل خوانده نشد.' );
@@ -155,7 +192,8 @@ function sap_xlsx_rows( $path, $want = '' ) {
 	$x    = simplexml_load_string( $xml );
 	$rows = array();
 	foreach ( $x->sheetData->row as $row ) {
-		$line = array();
+		$line  = array();
+		$first = null; // Style of the row's first written cell.
 		foreach ( $row->c as $c ) {
 			preg_match( '/^([A-Z]+)/', (string) $c['r'], $m );
 			$col = 0;
@@ -165,6 +203,9 @@ function sap_xlsx_rows( $path, $want = '' ) {
 			$type = (string) $c['t'];
 			$v    = 's' === $type ? ( $strings[ (int) $c->v ] ?? '' ) : ( 'inlineStr' === $type ? (string) $c->is->t : (string) $c->v );
 			$line[ $col - 1 ] = trim( $v );
+			if ( null === $first && '' !== trim( $v ) ) {
+				$first = (int) $c['s'];
+			}
 		}
 		if ( $line ) {
 			$max  = max( array_keys( $line ) );
@@ -173,76 +214,116 @@ function sap_xlsx_rows( $path, $want = '' ) {
 				$full[] = $line[ $i ] ?? '';
 			}
 			$rows[] = $full;
+			if ( null !== $first && isset( $styles[ $first ] ) ) {
+				$filled[] = count( $rows ) - 1;
+			}
 		}
 	}
 	return $rows;
 }
 
 /**
- * Rows of the agency layout → phases and items. A row «فاز …» (or with no role,
- * no description and a following item) opens a phase; every other row with a
- * title is an item.
+ * Rows of a checklist file → phases and items.
  *
+ * With a header row, its columns say what is what. Without one, the first column
+ * is the title and the words beside it are read: «تعداد» makes the item counted,
+ * «ماهانه» repeats it, anything else is its note. A phase opens at «فاز N …» or at
+ * a coloured row; a phase marked «یک تسک … چک باکس» becomes one item whose rows
+ * are its checkboxes.
+ *
+ * @param array  $rows
+ * @param int[]  $filled Indexes of the coloured rows (sap_xlsx_rows).
+ * @param string $role   Role of items when the file does not say.
  * @return array phases
  */
-function sap_service_parse_rows( $rows ) {
-	$col = array( 't' => 0, 'role' => 1, 'notes' => 3, 'src' => 4, 'unit' => null, 'min' => null, 'rep' => null, 'std' => null );
-	foreach ( array_slice( $rows, 0, 5 ) as $r ) {
+function sap_service_parse_rows( $rows, $filled = array(), $role = '' ) {
+	$known = sap_service_roles();
+	$role  = in_array( $role, $known, true ) ? $role : 'مدیر پروژه';
+	$names = array( 'مسئول' => 'role', 'توضیحات' => 'notes', 'منابع' => 'src', 'واحد' => 'unit', 'تکرار' => 'rep' );
+	$col   = array();
+	$head  = -1;
+	foreach ( array_slice( $rows, 0, 5, true ) as $ri => $r ) {
 		foreach ( $r as $i => $h ) {
 			$h = trim( (string) $h );
-			if ( false !== mb_strpos( $h, 'عنوان' ) ) {
+			if ( isset( $names[ $h ] ) ) {
+				$col[ $names[ $h ] ] = $i;
+			} elseif ( preg_match( '/^عنوان/u', $h ) ) {
 				$col['t'] = $i;
-			} elseif ( 'مسئول' === $h ) {
-				$col['role'] = $i;
-			} elseif ( 'توضیحات' === $h ) {
-				$col['notes'] = $i;
-			} elseif ( 'منابع' === $h ) {
-				$col['src'] = $i;
-			} elseif ( 'واحد' === $h ) {
-				$col['unit'] = $i; // Sokan's own layout: unit and minutes are given, not guessed.
-			} elseif ( false !== mb_strpos( $h, 'دقیقه' ) ) {
+				$head     = $ri;
+			} elseif ( false !== mb_strpos( $h, 'دقیقه' ) && isset( $col['t'] ) ) {
 				$col['min'] = $i;
-			} elseif ( 'تکرار' === $h ) {
-				$col['rep'] = $i;
-			} elseif ( preg_match( '/استاندارد|چک‌لیست کار/u', $h ) ) {
+			} elseif ( preg_match( '/^(استاندارد|چک‌لیست کار)/u', $h ) && isset( $col['t'] ) ) {
 				$col['std'] = $i;
 			}
 		}
 	}
+	$plain = $head < 0;
+	$col   = $plain ? array( 't' => 0 ) : $col;
+	$cell  = function ( $r, $k ) use ( $col ) {
+		return isset( $col[ $k ] ) ? trim( (string) ( $r[ $col[ $k ] ] ?? '' ) ) : '';
+	};
+	$titled = 0;
+	$says   = false; // The file marks its counted items itself: nothing is guessed.
+	foreach ( $rows as $r ) {
+		$titled += '' !== $cell( $r, 't' ) ? 1 : 0;
+		$says    = $says || ( $plain && in_array( 'تعداد', array_map( 'trim', array_slice( $r, 1 ) ), true ) );
+	}
+	// Colour means «heading» only when few rows have it (not a striped table).
+	$filled = count( $filled ) <= 0.4 * $titled ? array_flip( $filled ) : array();
 	$phases = array();
 	$cur    = -1;
 	$n      = 0;
-	foreach ( $rows as $r ) {
-		$t = trim( (string) ( $r[ $col['t'] ] ?? '' ) );
-		if ( '' === $t || false !== mb_strpos( $t, 'عنوان تسک' ) ) {
+	$box    = false; // Inside a «one task with checkboxes» phase.
+	foreach ( $rows as $ri => $r ) {
+		$t = $cell( $r, 't' );
+		if ( '' === $t || $ri === $head ) {
 			continue;
 		}
-		if ( preg_match( '/^فاز\s*[\d۰-۹]+/u', $t ) ) {
-			$phases[] = array( 'name' => $t, 'items' => array() );
+		$said = $plain ? array_values( array_filter( array_map( 'trim', array_slice( $r, 1 ) ), 'strlen' ) ) : array();
+		if ( preg_match( '/^فاز\s*[\d۰-۹]+/u', $t ) || ( isset( $filled[ $ri ] ) && '' === $cell( $r, 'role' ) ) ) {
+			$phases[] = array( 'name' => mb_substr( $t, 0, 120 ), 'items' => array() );
 			$cur      = count( $phases ) - 1;
+			$box      = (bool) preg_match( '/چک.?باکس|یک (تسک|کار)/u', implode( ' ', $said ) );
+			if ( ! $box ) {
+				continue;
+			}
+			$said = array();
+		} elseif ( $box ) {
+			$phases[ $cur ]['items'][0]['notes'] .= '- ' . mb_substr( $t, 0, 240 ) . "\n";
 			continue;
 		}
 		if ( $cur < 0 ) {
-			$phases[] = array( 'name' => 'فاز ۱', 'items' => array() );
+			$phases[] = array( 'name' => $plain ? 'کارها' : 'فاز ۱', 'items' => array() );
 			$cur      = 0;
 		}
-		$role = trim( (string) ( $r[ $col['role'] ] ?? '' ) );
-		$unit = null !== $col['unit'] ? trim( (string) ( $r[ $col['unit'] ] ?? '' ) ) : sap_service_guess_unit( $t );
+		$rep   = sap_service_rep( $cell( $r, 'rep' ) );
+		$notes = $cell( $r, 'notes' );
+		$unit  = isset( $col['unit'] ) || $says ? $cell( $r, 'unit' ) : sap_service_guess_unit( $t );
+		foreach ( $said as $w ) {
+			if ( 'تعداد' === $w ) {
+				$unit = sap_service_noun( $t );
+			} elseif ( '' !== sap_service_rep( $w ) && mb_strlen( $w ) < 20 ) {
+				$rep = sap_service_rep( $w );
+			} else {
+				$notes = trim( $notes . "\n" . $w );
+			}
+		}
 		if ( preg_match( '/\{([^}]+)\}/u', $t, $um ) ) {
 			$unit = '' !== $unit ? $unit : trim( $um[1] );
 			$t    = trim( preg_replace( '/\s*\{[^}]+\}\s*/u', ' ', $t ) );
 		}
-		$min  = null !== $col['min'] ? (int) sap_quality_num( (string) ( $r[ $col['min'] ] ?? '' ) ) : 0;
+		$who = $cell( $r, 'role' ) ?: ( $box && false !== mb_strpos( $t, 'کارفرما' ) ? 'کارفرما' : $role );
+		$min = (int) sap_quality_num( $cell( $r, 'min' ) );
 		$phases[ $cur ]['items'][] = array(
 			'id'    => 'i' . substr( md5( $t . '|' . ( ++$n ) ), 0, 8 ),
 			't'     => mb_substr( $t, 0, 250 ),
-			'role'  => in_array( $role, sap_service_roles(), true ) ? $role : ( '' !== $role ? mb_substr( $role, 0, 30 ) : 'مدیر پروژه' ),
-			'notes' => mb_substr( trim( (string) ( $r[ $col['notes'] ] ?? '' ) ), 0, 2000 ),
-			'src'   => esc_url_raw( trim( (string) ( $r[ $col['src'] ] ?? '' ) ) ),
-			'unit'  => mb_substr( $unit, 0, 20 ),
-			'min'   => $min > 0 ? max( 5, min( 6000, $min ) ) : ( $unit ? sap_service_unit_minutes( $unit ) : 60 ),
-			'rep'   => null !== $col['rep'] ? sap_service_rep( $r[ $col['rep'] ] ?? '' ) : '',
-			'std'   => null !== $col['std'] ? sap_std_ref( $r[ $col['std'] ] ?? '' ) : '',
+			'role'  => mb_substr( $who, 0, 30 ),
+			'notes' => mb_substr( $notes, 0, 4000 ),
+			'src'   => esc_url_raw( $cell( $r, 'src' ) ),
+			'unit'  => $box ? '' : mb_substr( $unit, 0, 20 ),
+			'min'   => $min > 0 ? max( 5, min( 6000, $min ) ) : ( $unit ? ( 'ویدیو' === $unit && preg_match( '/^(آپلود|بارگذاری|درج)/u', $t ) ? 10 : sap_service_unit_minutes( $unit ) ) : 60 ),
+			'rep'   => $rep,
+			'std'   => sap_std_ref( $cell( $r, 'std' ) ),
 		);
 	}
 	return array_values( array_filter( $phases, function ( $p ) {
@@ -269,6 +350,20 @@ function sap_service_save( $id, $name, $desc, $phases = null ) {
 	$all[ $id ]['name'] = mb_substr( $name, 0, 80 );
 	$all[ $id ]['desc'] = mb_substr( trim( sanitize_textarea_field( (string) $desc ) ), 0, 600 );
 	if ( null !== $phases ) {
+		// A new file for the same service: an item with the same title keeps its id (and so its history in projects).
+		$ids = array();
+		foreach ( sap_service_items( $all[ $id ] ) as $iid => $it ) {
+			$ids[ $it['t'] ][] = $iid;
+		}
+		foreach ( $phases as &$ph ) {
+			foreach ( $ph['items'] as &$it ) {
+				if ( ! empty( $ids[ $it['t'] ] ) ) {
+					$it['id'] = array_shift( $ids[ $it['t'] ] );
+				}
+			}
+			unset( $it );
+		}
+		unset( $ph );
 		$all[ $id ]['phases'] = $phases;
 	}
 	$all[ $id ]['at'] = sap_now();
@@ -309,7 +404,7 @@ function sap_service_item_set( $sid, $iid, $fields ) {
 				$it['rep'] = sap_service_rep( $fields['rep'] );
 			}
 			if ( isset( $fields['notes'] ) ) {
-				$it['notes'] = mb_substr( trim( sanitize_textarea_field( (string) $fields['notes'] ) ), 0, 2000 );
+				$it['notes'] = mb_substr( trim( sanitize_textarea_field( (string) $fields['notes'] ) ), 0, 4000 );
 			}
 			if ( isset( $fields['t'] ) && '' !== trim( (string) $fields['t'] ) ) {
 				$it['t'] = mb_substr( sanitize_text_field( (string) $fields['t'] ), 0, 250 );
@@ -505,13 +600,14 @@ add_action( 'rest_api_init', function () {
 				$files  = $req->get_file_params();
 				if ( ! empty( $files['file']['tmp_name'] ) ) {
 					$ext  = strtolower( pathinfo( (string) $files['file']['name'], PATHINFO_EXTENSION ) );
-					$rows = 'csv' === $ext ? array_map( 'str_getcsv', (array) file( $files['file']['tmp_name'], FILE_IGNORE_NEW_LINES ) ) : sap_xlsx_rows( $files['file']['tmp_name'], 'Action Plan' );
+					$fill = array();
+					$rows = 'csv' === $ext ? array_map( 'str_getcsv', (array) file( $files['file']['tmp_name'], FILE_IGNORE_NEW_LINES ) ) : sap_xlsx_rows( $files['file']['tmp_name'], 'Action Plan', $fill );
 					if ( is_wp_error( $rows ) ) {
 						return $rows;
 					}
-					$phases = sap_service_parse_rows( $rows );
+					$phases = sap_service_parse_rows( $rows, $fill, (string) $req->get_param( 'role' ) );
 					if ( ! $phases ) {
-						return new WP_Error( 'sap_service', 'در فایل ردیف تسکی پیدا نشد؛ ستون «عنوان تسک ها» و ردیف‌های «فاز …» را بررسی کنید.' );
+						return new WP_Error( 'sap_service', 'در فایل ردیف کاری پیدا نشد؛ عنوان کارها باید در ستون اول (یا ستون «عنوان تسک ها») باشد.' );
 					}
 				}
 				$s = sap_service_save( $sid, (string) $req->get_param( 'name' ), (string) $req->get_param( 'desc' ), $phases );

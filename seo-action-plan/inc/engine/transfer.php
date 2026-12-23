@@ -75,6 +75,9 @@ function sap_transfer_export( $ids, $opts = array() ) {
 		foreach ( array_keys( (array) ( $options['members'] ?? array() ) ) as $uid ) {
 			$users[ (int) $uid ] = true;
 		}
+		foreach ( array_filter( (array) ( $options['charter']['team'] ?? array() ) ) as $uid ) {
+			$users[ (int) $uid ] = true;
+		}
 		$row['options'] = $options;
 		$item           = array( 'project' => $row, 'tables' => array(), 'options' => array() );
 		foreach ( array_keys( sap_transfer_tables() ) as $t ) {
@@ -313,6 +316,28 @@ function sap_transfer_import( $data, $opts = array() ) {
 					}
 				}
 			}
+		}
+		// The charter knows its tasks and people by id.
+		if ( ! empty( $options['charter'] ) ) {
+			$ch   = sap_charter( array( 'options' => $options ) );
+			$made = array();
+			foreach ( $ch['made'] as $old => $m ) {
+				if ( ! empty( $map['tasks'][ (int) $old ] ) ) {
+					$made[ $map['tasks'][ (int) $old ] ] = $m;
+				}
+			}
+			$ch['made'] = $made;
+			$ch['team'] = array_filter( array_map( function ( $u ) use ( $users ) {
+				return (int) ( $users[ (int) $u ] ?? 0 );
+			}, (array) $ch['team'] ) );
+			$uh = array();
+			foreach ( (array) $ch['uh'] as $u => $h ) {
+				if ( ! empty( $users[ (int) $u ] ) ) {
+					$uh[ $users[ (int) $u ] ] = $h;
+				}
+			}
+			$ch['uh'] = $uh;
+			sap_charter_put( $pid, $ch );
 		}
 		foreach ( $later as $fid => $old_task ) {
 			if ( ! empty( $map['tasks'][ $old_task ] ) ) {

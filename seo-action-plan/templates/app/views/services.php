@@ -39,9 +39,12 @@ $sum      = function ( $sv ) {
 <header class="sap-head sap-pb-headline">
 	<div>
 		<h1>خدمات و چک‌لیست‌ها</h1>
-		<p class="sap-muted">چک‌لیست صفر تا صد هر خدمت. در شناسنامه پروژه همین‌ها انتخاب می‌شوند و برنامه‌ریز کارها را از رویشان می‌سازد.</p>
-	</div>	<a class="sap-btn is-ghost" href="<?php echo esc_url( sap_url( 'standards' ) ); ?>">چک‌لیست‌های کار</a>
+		<p class="sap-muted">چک‌لیست هر خدمت. هر ماه در شناسنامه پروژه، موارد لازم تیک می‌خورند و کارهای همان ماه می‌شوند.</p>
+	</div>
+	<div class="sap-actions">
+	<a class="sap-btn is-ghost" href="<?php echo esc_url( sap_url( 'standards' ) ); ?>">چک‌لیست‌های کار</a>
 	<a class="sap-btn is-primary" href="<?php echo esc_url( sap_url( 'services', array( 'new' => 1 ) ) ); ?>"><?php echo sap_icon( 'plus', 16 ); // phpcs:ignore ?>خدمت جدید</a>
+	</div>
 </header>
 
 <div class="sap-pb">
@@ -63,11 +66,12 @@ $sum      = function ( $sv ) {
 		<?php if ( $adding ) : ?>
 			<section class="sap-pb-new">
 				<h2>خدمت جدید</h2>
-				<p class="sap-muted">فایل چک‌لیست را با همان قالب چک‌لیست طراحی سایت بدهید: ستون‌های «عنوان تسک ها، مسئول، ددلاین، توضیحات، منابع، وضعیت» و یک ردیف «فاز N — …» در شروع هر مرحله. بعد از ورود، همه‌چیز همین‌جا ویرایش می‌شود و گوگل شیتش خودکار ساخته و به‌روز نگه داشته می‌شود.</p>
+				<p class="sap-muted">عنوان کارها در ستون اول کافی است. ردیف رنگی، سرفصل حساب می‌شود و کلمه «تعداد» جلوی یک کار یعنی هر ماه تعدادش پرسیده شود. فایل‌های ستون‌دار (عنوان، مسئول، توضیحات و ردیف «فاز N») هم خوانده می‌شوند. بعد از ورود همه‌چیز همین‌جا ویرایش می‌شود.</p>
 				<form class="sap-form" data-sap-svc-form>
 					<input type="hidden" name="id" value="">
 					<label>نام خدمت<input type="text" name="name" required maxlength="80" placeholder="مثلاً: بهینه‌سازی ترب"></label>
 					<label>شرح کوتاه<input type="text" name="desc" maxlength="600" placeholder="چه چیزی به کارفرما تحویل می‌شود؟"></label>
+					<label>مسئول آیتم‌ها، اگر در فایل نیامده<select name="role"><?php foreach ( $roles as $r ) : ?><option><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
 					<label class="sap-pb-drop"><input type="file" name="file" accept=".xlsx,.csv" required><span><?php echo sap_icon( 'log', 22 ); // phpcs:ignore ?><b>فایل اکسل یا CSV چک‌لیست</b><small data-sap-file-name>بکشید و رها کنید یا کلیک کنید</small></span></label>
 					<div class="sap-form-foot"><button type="submit" class="sap-btn is-primary">ساخت خدمت از فایل</button></div>
 				</form>
@@ -135,7 +139,7 @@ $sum      = function ( $sv ) {
 											<div class="sap-pb-item-meta">
 												<label class="sap-pb-chip"><span>مسئول</span><select data-f="role"><?php foreach ( array_unique( array_merge( $roles, array( $it['role'] ) ) ) as $r ) : ?><option <?php selected( $r, $it['role'] ); ?>><?php echo esc_html( $r ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-chip<?php echo '' !== $it['unit'] ? ' is-set' : ''; ?>" title="کار شمارشی؟ واحدش را بنویسید (محصول، مقاله…). خالی یعنی یک کار"><span>واحد</span><input type="text" data-f="unit" value="<?php echo esc_attr( $it['unit'] ); ?>" placeholder="—" size="6"></label>
-												<label class="sap-pb-chip<?php echo '' !== $it['rep'] ? ' is-set' : ''; ?>" title="ماهانه: هر ماه قرارداد یک بار ساخته می‌شود"><span>تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه، اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
+												<label class="sap-pb-chip<?php echo '' !== $it['rep'] ? ' is-set' : ''; ?>" title="ماهانه: در شناسنامه با یک کلیک همه موارد ماهانه تیک می‌خورند"><span>تکرار</span><select data-f="rep"><?php foreach ( array( '' => 'یک‌بار', 'm' => 'ماهانه', 'ms' => 'ماهانه، اول ماه' ) as $rv => $rl ) : ?><option value="<?php echo esc_attr( $rv ); ?>" <?php selected( $rv, $it['rep'] ); ?>><?php echo esc_html( $rl ); ?></option><?php endforeach; ?></select></label>
 												<?php $std_on = (string) ( sap_standard_by_name( $it['std'] )['id'] ?? '' ); ?>
 												<label class="sap-pb-chip<?php echo '' !== $std_on ? ' is-set' : ''; ?>" title="چک‌لیستی که روی کارهای این آیتم گذاشته می‌شود"><span>چک‌لیست</span><select data-f="std"><option value="">—</option><?php foreach ( $stds as $sd ) : ?><option value="<?php echo esc_attr( $sd['id'] ); ?>" <?php selected( $sd['id'], $std_on ); ?>><?php echo esc_html( $sd['name'] ); ?></option><?php endforeach; ?></select></label>
 												<label class="sap-pb-chip" title="زمان برای هر واحد (یا کل آیتم)"><input type="number" data-f="min" value="<?php echo esc_attr( (int) $it['min'] ); ?>" min="5" step="5"><span>دقیقه</span></label>

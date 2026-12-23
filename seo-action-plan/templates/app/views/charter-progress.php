@@ -1,7 +1,7 @@
 <?php
 /**
- * Where the contracted work stands (charter): time gone against work done per
- * service, risks, and what the client still owes. Shown on the charter tab, the
+ * Where the contracted work stands (charter): time gone, work done per checklist
+ * and per month, risks, and what the client still owes. Shown on the charter tab, the
  * project overview and the project manager's projects page.
  *
  * @package SeoActionPlan
@@ -11,42 +11,39 @@
 defined( 'ABSPATH' ) || exit;
 
 $c = sap_charter( $project );
-if ( empty( $c['created']['map'] ) ) {
+if ( ! $c['made'] ) {
 	return;
 }
 $pr = sap_charter_progress( $project );
+if ( ! $pr['services'] ) {
+	return;
+}
 ?>
 <section class="sap-panel sap-charter-prog">
 	<header class="sap-charter-prog-head">
 		<h2>پیشرفت قرارداد</h2>
-		<span class="sap-muted sap-small"><?php echo esc_html( sap_jdate( $c['start'], 'short' ) . ' تا ' . sap_jdate( $pr['end'], 'short' ) ); ?></span>
+		<?php if ( '' !== (string) $c['start'] ) : ?><span class="sap-muted sap-small"><?php echo esc_html( sap_jdate( $c['start'], 'short' ) . ' تا ' . sap_jdate( $pr['end'], 'short' ) ); ?></span><?php endif; ?>
 	</header>
-	<div class="sap-charter-time"><span>زمان گذشته</span><i style="--p:<?php echo esc_attr( $pr['time_pct'] ); ?>%"></i><b><?php echo esc_html( sap_num( $pr['time_pct'] ) ); ?>٪</b></div>
+	<?php if ( '' !== (string) $c['start'] ) : ?><div class="sap-charter-time"><span>زمان گذشته</span><i style="--p:<?php echo esc_attr( $pr['time_pct'] ); ?>%"></i><b><?php echo esc_html( sap_num( $pr['time_pct'] ) ); ?>٪</b></div><?php endif; ?>
 	<?php foreach ( $pr['services'] as $s ) : ?>
-		<div class="sap-charter-svc<?php echo $s['pct'] + 15 < $pr['time_pct'] ? ' is-behind' : ''; ?>">
+		<div class="sap-charter-svc<?php echo $s['late'] ? ' is-behind' : ''; ?>">
 			<span><?php echo esc_html( $s['name'] ); ?></span>
 			<i style="--p:<?php echo esc_attr( $s['pct'] ); ?>%"></i>
 			<b><?php echo esc_html( sap_num( $s['pct'] ) ); ?>٪</b>
-			<small><?php echo esc_html( sprintf( '%s از %s کار', sap_num( $s['done'] ), sap_num( $s['n'] ) ) . ( $s['late'] ? ' · ' . sap_num( $s['late'] ) . ' عقب‌افتاده' : '' ) ); ?></small>
+			<small><?php echo esc_html( sprintf( '%s از %s کار', sap_num( $s['done'] ), sap_num( $s['n'] ) ) . ( $s['late'] ? '، ' . sap_num( $s['late'] ) . ' عقب‌افتاده' : '' ) ); ?></small>
 		</div>
 	<?php endforeach; ?>
-	<?php if ( $pr['phases'] || $pr['months'] ) : ?>
+	<?php if ( $pr['months'] ) : ?>
 		<div class="sap-cl">
-			<h3>چک‌لیست قرارداد</h3>
+			<h3>ماه به ماه</h3>
 			<?php
-			$rows = array();
-			foreach ( $pr['phases'] as $ph ) {
-				$rows[] = array( 'name' => $ph['phase'], 'sub' => $ph['service'] ) + $ph;
-			}
-			foreach ( $pr['months'] as $m ) {
-				$rows[] = array( 'name' => 'ماه ' . sap_fa( $m['month'] ) . ' · کار ماهانه', 'sub' => $m['month'] === $pr['month_now'] ? 'ماه جاری' : '' ) + $m;
-			}
-			foreach ( $rows as $r ) :
+			$now = sap_period_current( (int) $project['id'] );
+			foreach ( $pr['months'] as $r ) :
 				$state = 100 === (int) $r['pct'] ? 'is-done' : ( $r['late'] ? 'is-late' : ( $r['done'] ? 'is-run' : '' ) );
 				?>
 				<details class="sap-cl-row <?php echo esc_attr( $state ); ?>">
 					<summary>
-						<span class="sap-cl-name"><?php echo esc_html( $r['name'] ); ?><?php if ( $r['sub'] ) : ?> <small><?php echo esc_html( $r['sub'] ); ?></small><?php endif; ?></span>
+						<span class="sap-cl-name"><?php echo esc_html( '' !== $r['period'] ? sap_period_label( $r['period'] ) : 'بدون ماه' ); ?><?php if ( $r['period'] === $now ) : ?> <small>ماه جاری</small><?php endif; ?></span>
 						<i style="--p:<?php echo esc_attr( $r['pct'] ); ?>%"></i>
 						<b><?php echo esc_html( sap_num( $r['done'] ) . '/' . sap_num( $r['n'] ) ); ?></b>
 					</summary>
@@ -58,7 +55,7 @@ $pr = sap_charter_progress( $project );
 							<?php if ( $r['more'] ) : ?><li class="sap-muted"><?php echo esc_html( sap_num( $r['more'] ) . ' کار دیگر' ); ?></li><?php endif; ?>
 						</ul>
 					<?php else : ?>
-						<p class="sap-small sap-muted">همه کارهای این بخش انجام شده.</p>
+						<p class="sap-small sap-muted">همه کارهای این ماه انجام شده.</p>
 					<?php endif; ?>
 				</details>
 			<?php endforeach; ?>

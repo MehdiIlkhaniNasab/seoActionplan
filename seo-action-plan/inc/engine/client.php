@@ -386,22 +386,21 @@ function sap_client_scope( $project ) {
 	if ( '' === (string) $c['start'] || ! $c['services'] ) {
 		return null;
 	}
-	$map   = (array) ( $c['created']['map'] ?? array() );
-	$tasks = $map ? sap_tasks_by_ids( array_values( $map ) ) : array();
+	$tasks = sap_tasks_by_ids( array_keys( $c['made'] ) );
 	$deliv = array();
-	foreach ( (array) ( $c['plan']['tasks'] ?? array() ) as $pt ) {
-		if ( empty( $pt['on'] ) || 'کارفرما' === $pt['role'] ) {
+	foreach ( $c['made'] as $tid => $m ) {
+		$t = $tasks[ $tid ] ?? null;
+		if ( ! $t || 'dropped' === $t['status'] || 'کارفرما' === $m['role'] ) {
 			continue;
 		}
-		$t    = isset( $map[ $pt['id'] ] ) ? ( $tasks[ $map[ $pt['id'] ] ] ?? null ) : null;
-		$k    = $pt['service'] . '|' . $pt['phase'];
+		$k = $m['service'] . '|' . $m['phase'];
 		if ( ! isset( $deliv[ $k ] ) ) {
-			$deliv[ $k ] = array( 'service' => $pt['service'], 'phase' => $pt['phase'], 'n' => 0, 'done' => 0, 'items' => array() );
+			$deliv[ $k ] = array( 'service' => $m['service'], 'phase' => $m['phase'], 'n' => 0, 'done' => 0, 'items' => array() );
 		}
+		$done = 'done' === $t['status'];
 		++$deliv[ $k ]['n'];
-		$done = $t && 'done' === $t['status'];
-		$deliv[ $k ]['done'] += $done ? 1 : 0;
-		$deliv[ $k ]['items'][] = array( 't' => $pt['title'], 'done' => $done, 'due' => $t ? (string) $t['due_date'] : sap_charter_week_due( $c, $pt['week'] ) );
+		$deliv[ $k ]['done']   += $done ? 1 : 0;
+		$deliv[ $k ]['items'][] = array( 't' => $t['title'], 'done' => $done, 'due' => (string) $t['due_date'] );
 	}
 	$pr = sap_charter_progress( $project );
 	return array(

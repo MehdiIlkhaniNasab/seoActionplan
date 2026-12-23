@@ -28,6 +28,7 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 	<div class="sap-task-body">
 		<div class="sap-tinfo">
 			<div><span>مسئول</span><b data-sap-ti="assignee"><?php echo $t['assignee'] ? sap_person( $t['assignee'], 20 ) : '<em class="sap-muted">تعیین نشده</em>'; // phpcs:ignore ?></b></div>
+			<?php if ( $t['start_date'] ) : ?><div><span>شروع</span><b><?php echo esc_html( sap_jdate( $t['start_date'] ) ); ?></b></div><?php endif; ?>
 			<div><span>ددلاین</span><b class="sap-due <?php echo esc_attr( $due_cls ); ?>" data-sap-ti="due"><?php echo esc_html( $t['due_date'] ? sap_jdate( $t['due_date'] ) : '—' ); ?></b></div>
 			<div><span>نوع کار</span><b><?php echo esc_html( sap_context_label( $t['context'] ) ); ?></b></div>
 			<div><span>وضعیت</span><b data-sap-ti="status"><?php echo esc_html( sap_task_statuses()[ $t['status'] ] ?? $t['status'] ); ?></b></div>

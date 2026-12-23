@@ -1,7 +1,7 @@
 <?php
 /**
- * Project charters for project managers: pick a project, read and edit its
- * charter (contract, team and hours, services) and run the planner.
+ * Project charters for project managers: pick a project, tick this month's work
+ * from its checklists, and edit its contract, team and hours.
  *
  * @package SeoActionPlan
  */
@@ -18,7 +18,7 @@ $project = $pid ? sap_project( $pid ) : null;
 <header class="sap-head sap-pb-headline">
 	<div>
 		<h1>شناسنامه پروژه‌ها</h1>
-		<p class="sap-muted">قرارداد، تیم و ساعت هر نفر، و خدمات هر پروژه؛ برنامه‌ریز کارها را از روی همین‌ها می‌سازد.</p>
+		<p class="sap-muted">هر ماه کارهای لازم را از چک‌لیست تیک بزنید تا به اکشن پلن همان ماه اضافه شوند.</p>
 	</div>
 	<?php if ( $projects ) : ?>
 		<form method="get" class="sap-pchart-pick">

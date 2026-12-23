@@ -120,6 +120,7 @@ $args = array( 'fnames' => $fnames, 'here' => $here, 'focuses' => $focuses, 'ope
 		<input type="hidden" name="section" value="<?php echo esc_attr( $sec ); ?>">
 	</form>
 	<div class="sap-actions">
+		<?php if ( sap_can_plan() && sap_charter( $project )['services'] ) : ?><a class="sap-btn" href="<?php echo esc_url( sap_project_url( $pid, 'charter', $all_p ? array() : array( 'm' => $period ) ) ); ?>"><?php echo sap_icon( 'check', 16 ); // phpcs:ignore ?>افزودن از چک‌لیست</a><?php endif; ?>
 		<?php if ( ! $ops ) : ?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sap-inline">
 			<?php sap_form_fields( 'sap_plan_generate', array( 'project_id' => $pid, 'period' => $period ) ); ?>

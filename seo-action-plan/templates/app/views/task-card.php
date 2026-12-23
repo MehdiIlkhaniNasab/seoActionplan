@@ -53,7 +53,7 @@ $flow    = array( 'next' => 'اقدام بعدی', 'doing' => 'در حال ان�
 			<?php if ( '' !== $carried ) : ?><span class="sap-chip is-warn" title="کار ناتمام ماه قبل؛ ددلاین تازه بگذارید. در این ماه دیده می‌شود ولی جزو تعهد این ماه حساب نمی‌شود">↪ از <?php echo esc_html( $carried ); ?></span><?php endif; ?>
 			<?php echo sap_context_chip( $t['context'] ); // phpcs:ignore ?>
 			<?php if ( $t['due_date'] ) : ?>
-				<span class="sap-due <?php echo esc_attr( $due_cls ); ?>"><?php echo sap_icon( 'clock', 12 ); // phpcs:ignore ?><?php echo esc_html( $overdue ? sap_num( sap_days_late( $t['due_date'] ) ) . ' روز تأخیر' : ( $t['due_date'] === $today ? 'امروز' : sap_jdate( $t['due_date'], 'day' ) ) ); ?></span>
+				<span class="sap-due <?php echo esc_attr( $due_cls ); ?>"><?php echo sap_icon( 'clock', 12 ); // phpcs:ignore ?><?php echo esc_html( $overdue ? sap_num( sap_days_late( $t['due_date'] ) ) . ' روز تأخیر' : ( $t['due_date'] === $today ? 'امروز' : ( $t['start_date'] && $t['start_date'] < $t['due_date'] ? sap_jdate( $t['start_date'], 'day' ) . ' تا ' : '' ) . sap_jdate( $t['due_date'], 'day' ) ) ); ?></span>
 			<?php endif; ?>
 			<?php if ( 'review' === $t['status'] ) : ?><span class="sap-chip is-info">منتظر تأیید</span><?php endif; ?>
 			<?php if ( '' !== $t['review_note'] && 'doing' === $t['status'] ) : ?><span class="sap-chip is-warn">برگشت با بازخورد</span><?php endif; ?>
